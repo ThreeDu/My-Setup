@@ -26,48 +26,115 @@ test.afterEach(async ({ page }) => {
   expect(page.errors, 'không có lỗi JS / console').toEqual([]);
 });
 
-const row = (page, table, name) => page.locator(`${table} tbody tr`, { hasText: name });
+const row = (page, table, id) => page.locator(`${table} tbody tr:not(.group)`, { hasText: id });
+const pick = (page, name) => page.getByRole('checkbox', { name: `Chọn ${name}`, exact: true }).check();
+const runCalls = (page) => page.evaluate(() => window.__calls.filter(([c]) => c === 'run_action').map(([, a]) => a));
 
 test('hiện danh sách với trạng thái thật sau khi làm mới', async ({ page }) => {
   await expect(page.locator('#summary')).toHaveText('4 app · 3 đã cài · 1 có bản mới');
   await expect(row(page, '#apps', 'Git.Git').locator('.chip')).toHaveText('Có bản mới');
-  await expect(row(page, '#apps', 'Google.Chrome').locator('.chip')).toHaveText('Chưa cài');
-  await expect(row(page, '#apps', '7zip.7zip').locator('.chip')).toHaveText('Đã cài');
+  await expect(row(page, '#apps', 'Mozilla.Firefox').locator('.chip')).toHaveText('Chưa cài');
+  await expect(row(page, '#apps', 'Google.Chrome').locator('.chip')).toHaveText('Đã cài');
 });
 
-test('nút hành động chỉ bật khi có app được chọn', async ({ page }) => {
-  await expect(page.locator('#btnInstall')).toBeDisabled();
-  await page.getByRole('checkbox', { name: 'Chọn Git' }).check();
+test('app được nhóm theo danh mục', async ({ page }) => {
+  const groups = page.locator('#apps tr.group th');
+  await expect(groups).toHaveText(['Trình duyệt2', 'Lập trình1', 'Tiện ích1']);
+});
+
+test('lọc danh sách theo tên / Id / danh mục, giữ lựa chọn khi lọc', async ({ page }) => {
+  await pick(page, 'Git');
+  await page.keyboard.press('Control+f');
+  await expect(page.locator('#filter')).toBeFocused();
+  await page.locator('#filter').fill('trình duyệt');
+  await expect(page.locator('#apps tbody tr:not(.group)')).toHaveCount(2);
+  await page.locator('#filter').fill('zip');
+  await expect(page.locator('#apps tbody tr:not(.group)')).toHaveCount(1);
+  await page.locator('#filter').fill('không có app này');
+  await expect(page.locator('#apps-nomatch')).toBeVisible();
+  await page.locator('#filter').fill('');
+  await expect(page.getByRole('checkbox', { name: 'Chọn Git', exact: true })).toBeChecked();
   await expect(page.locator('#selCount')).toHaveText('1 đã chọn');
-  await expect(page.locator('#btnInstall')).toBeEnabled();
 });
 
-test('cập nhật app rồi tự làm mới trạng thái', async ({ page }) => {
-  await page.getByRole('checkbox', { name: 'Chọn Git' }).check();
+test('mỗi nút chỉ bật cho app hợp lệ và hiện số app sẽ xử lý', async ({ page }) => {
+  for (const id of ['#btnInstall', '#btnUpdate', '#btnUninstall', '#btnRemove']) await expect(page.locator(id)).toBeDisabled();
+  await pick(page, 'Mozilla Firefox'); // chưa cài
+  await expect(page.locator('#btnInstall')).toHaveText('Cài 1');
+  await expect(page.locator('#btnUninstall')).toBeDisabled();
+  await expect(page.locator('#btnUpdate')).toBeDisabled();
+  await pick(page, 'Git'); // có bản mới
+  await pick(page, '7-Zip'); // đã cài
+  await expect(page.locator('#btnInstall')).toHaveText('Cài 1');
+  await expect(page.locator('#btnUpdate')).toHaveText('Cập nhật 1');
+  await expect(page.locator('#btnUninstall')).toHaveText('Gỡ 2');
+});
+
+test('cài chỉ gửi app chưa cài, cập nhật rồi tự làm mới', async ({ page }) => {
+  await pick(page, 'Mozilla Firefox');
+  await pick(page, '7-Zip');
+  await page.locator('#btnInstall').click();
+  await expect(row(page, '#apps', 'Mozilla.Firefox').locator('.chip')).toHaveText('Đã cài');
+  expect((await runCalls(page))[0]).toEqual({ action: 'install', ids: ['Mozilla.Firefox'], interactive: false });
+
+  await pick(page, 'Git');
   await page.locator('#btnUpdate').click();
   await expect(row(page, '#apps', 'Git.Git').locator('.chip')).toHaveText('Đã cài');
-  await expect(page.locator('#log')).toContainText('Git.Git -> Ok');
 });
 
-test('tìm, đánh dấu app đã có, thêm app mới vào danh sách', async ({ page }) => {
+test('gỡ cài đặt: hỏi xác nhận, Huỷ thì không gọi backend, đồng ý thì gỡ theo Id thật trên máy', async ({ page }) => {
+  await pick(page, 'Google Chrome');
+  await page.locator('#btnUninstall').click();
+  const dlg = page.locator('#confirm');
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator('li')).toHaveText(['Google Chrome (131.0)']);
+  await dlg.getByRole('button', { name: 'Huỷ' }).click();
+  await expect(dlg).toBeHidden();
+  expect(await runCalls(page)).toEqual([]);
+
+  await page.locator('#btnUninstall').click();
+  await page.keyboard.press('Escape'); // Esc cũng là Huỷ
+  expect(await runCalls(page)).toEqual([]);
+
+  await page.locator('#btnUninstall').click();
+  await dlg.getByRole('button', { name: 'Gỡ 1 app' }).click();
+  await expect(row(page, '#apps', 'Google.Chrome').locator('.chip')).toHaveText('Chưa cài');
+  expect(await runCalls(page)).toEqual([
+    { action: 'uninstall', ids: ['ARP\\Machine\\X86\\Google Chrome'], interactive: false },
+  ]);
+});
+
+test('tuỳ chọn "Mở bộ cài" được gửi kèm và được nhớ sau khi mở lại', async ({ page }) => {
+  await page.locator('#optInteractive').check();
+  await pick(page, 'Mozilla Firefox');
+  await page.locator('#btnInstall').click();
+  await expect(row(page, '#apps', 'Mozilla.Firefox').locator('.chip')).toHaveText('Đã cài');
+  expect((await runCalls(page))[0].interactive).toBe(true);
+  await page.reload();
+  await expect(page.locator('#optInteractive')).toBeChecked();
+});
+
+test('tìm, đánh dấu app đã có, thêm app mới (vào nhóm Khác)', async ({ page }) => {
   await page.keyboard.press('Control+k');
   await expect(page.locator('#query')).toBeFocused();
   await page.locator('#query').fill('zip');
   await page.keyboard.press('Enter');
   await expect(row(page, '#results', '7zip.7zip').getByRole('checkbox')).toBeDisabled();
-  await page.getByRole('checkbox', { name: 'Chọn NanaZip' }).check();
+  await pick(page, 'NanaZip');
   await page.locator('#btnAdd').click();
   await expect(row(page, '#apps', 'M2Team.NanaZip')).toBeVisible();
+  await expect(page.locator('#apps tr.group th').last()).toHaveText('Khác1');
   await expect(row(page, '#results', 'M2Team.NanaZip').getByRole('checkbox')).toBeDisabled();
 });
 
-test('bỏ khỏi danh sách rồi hoàn tác', async ({ page }) => {
-  await page.getByRole('checkbox', { name: 'Chọn Google Chrome' }).check();
+test('bỏ khỏi danh sách rồi hoàn tác, giữ nguyên danh mục', async ({ page }) => {
+  await pick(page, 'Google Chrome');
   await page.locator('#btnRemove').click();
   await expect(row(page, '#apps', 'Google.Chrome')).toHaveCount(0);
   await page.locator('#btnUndo').click();
   await expect(row(page, '#apps', 'Google.Chrome')).toHaveCount(1);
   await expect(page.locator('#btnUndo')).toBeHidden();
+  await expect(page.locator('#apps tr.group th').first()).toHaveText('Trình duyệt2');
 });
 
 test('tìm không có kết quả, tìm lỗi, ô tìm rỗng', async ({ page }) => {

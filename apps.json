@@ -1,6 +1,49 @@
 [
-  { "Id": "Git.Git", "Name": "Git" },
-  { "Id": "Microsoft.VisualStudioCode", "Name": "Visual Studio Code" },
-  { "Id": "7zip.7zip", "Name": "7-Zip" },
-  { "Id": "Google.Chrome", "Name": "Google Chrome" }
+  { "Id": "Google.Chrome", "Name": "Google Chrome", "Category": "Trình duyệt" },
+  { "Id": "Brave.Brave", "Name": "Brave", "Category": "Trình duyệt" },
+  { "Id": "Mozilla.Firefox", "Name": "Mozilla Firefox", "Category": "Trình duyệt" },
+
+  { "Id": "Discord.Discord", "Name": "Discord", "Category": "Liên lạc" },
+  { "Id": "VNGCorp.Zalo", "Name": "Zalo", "Category": "Liên lạc" },
+  { "Id": "Telegram.TelegramDesktop", "Name": "Telegram Desktop", "Category": "Liên lạc" },
+
+  { "Id": "Anthropic.Claude", "Name": "Claude", "Category": "AI" },
+  { "Id": "OpenAI.ChatGPT", "Name": "ChatGPT", "Category": "AI" },
+  { "Id": "ElementLabs.LMStudio", "Name": "LM Studio", "Category": "AI" },
+  { "Id": "Google.Antigravity", "Name": "Antigravity", "Category": "AI" },
+
+  { "Id": "Git.Git", "Name": "Git", "Category": "Lập trình" },
+  { "Id": "Microsoft.VisualStudioCode", "Name": "Visual Studio Code", "Category": "Lập trình" },
+  { "Id": "Anysphere.Cursor", "Name": "Cursor", "Category": "Lập trình" },
+  { "Id": "Google.AndroidStudio", "Name": "Android Studio", "Category": "Lập trình" },
+  { "Id": "Docker.DockerDesktop", "Name": "Docker Desktop", "Category": "Lập trình" },
+  { "Id": "MongoDB.Server", "Name": "MongoDB Community Server", "Category": "Lập trình" },
+  { "Id": "Postman.Postman", "Name": "Postman", "Category": "Lập trình" },
+
+  { "Id": "Oracle.JDK.21", "Name": "Oracle JDK 21", "Category": "Runtime" },
+  { "Id": "Oracle.JDK.25", "Name": "Oracle JDK 25", "Category": "Runtime" },
+  { "Id": "Python.Python.3.13", "Name": "Python 3.13", "Category": "Runtime" },
+  { "Id": "Python.Python.3.14", "Name": "Python 3.14", "Category": "Runtime" },
+  { "Id": "Python.Python.3.15", "Name": "Python 3.15", "Category": "Runtime" },
+
+  { "Id": "7zip.7zip", "Name": "7-Zip", "Category": "Tiện ích" },
+  { "Id": "RARLab.WinRAR", "Name": "WinRAR", "Category": "Tiện ích" },
+  { "Id": "AdrienAllard.FileConverter", "Name": "File Converter", "Category": "Tiện ích" },
+  { "Id": "Flow-Launcher.Flow-Launcher", "Name": "Flow Launcher", "Category": "Tiện ích" },
+  { "Id": "voidtools.Everything", "Name": "Everything", "Category": "Tiện ích" },
+  { "Id": "DominikReichl.KeePass", "Name": "KeePass 2", "Category": "Tiện ích" },
+  { "Id": "SoftDeluxe.FreeDownloadManager", "Name": "Free Download Manager", "Category": "Tiện ích" },
+  { "Id": "LocalSend.LocalSend", "Name": "LocalSend", "Category": "Tiện ích" },
+  { "Id": "TheDocumentFoundation.LibreOffice", "Name": "LibreOffice", "Category": "Tiện ích" },
+
+  { "Id": "Spotify.Spotify", "Name": "Spotify", "Category": "Đa phương tiện" },
+  { "Id": "VideoLAN.VLC", "Name": "VLC media player", "Category": "Đa phương tiện" },
+  { "Id": "OBSProject.OBSStudio", "Name": "OBS Studio", "Category": "Đa phương tiện" },
+
+  { "Id": "Valve.Steam", "Name": "Steam", "Category": "Game" },
+  { "Id": "EpicGames.EpicGamesLauncher", "Name": "Epic Games Launcher", "Category": "Game" },
+  { "Id": "GOG.Galaxy", "Name": "GOG GALAXY", "Category": "Game" },
+  { "Id": "Overwolf.CurseForge", "Name": "CurseForge", "Category": "Game" },
+  { "Id": "PrismLauncher.PrismLauncher", "Name": "Prism Launcher", "Category": "Game" },
+  { "Id": "WeMod.WeMod", "Name": "Wand", "Category": "Game" }
 ]

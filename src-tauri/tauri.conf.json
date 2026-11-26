@@ -9,7 +9,7 @@
   "app": {
     "withGlobalTauri": true,
     "windows": [
-      { "title": "My-Setup", "width": 980, "height": 760 }
+      { "title": "My-Setup", "width": 980, "height": 760, "theme": "Dark", "backgroundColor": "#0b0f17" }
     ],
     "security": {
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost"

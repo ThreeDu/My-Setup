@@ -1,13 +1,24 @@
 const { invoke } = window.__TAURI__.core;
 const $ = (s) => document.querySelector(s);
 const STATUS = { 'Có bản mới': 'new', 'Đã cài': 'ok', 'Chưa cài': 'no' };
-const ACTION_BUTTONS = ['#btnInstall', '#btnUpdate', '#btnRemove'];
+const OTHER = 'Khác';
+const PREF_INTERACTIVE = 'mysetup.interactive';
 
 let appRows = [];
 let lastResults = null;
 let checked = false; // chưa Làm mới lần nào thì chưa biết trạng thái thật
 let busy = false;
 let undoTimer = null;
+// Lựa chọn giữ theo Id để không mất khi lọc / vẽ lại bảng
+const selApps = new Set();
+const selResults = new Set();
+
+// Mỗi nút chỉ áp dụng cho app hợp lệ trong số đã chọn
+const ELIGIBLE = {
+  install: (r) => checked && r.status === 'Chưa cài',
+  update: (r) => checked && r.status === 'Có bản mới',
+  uninstall: (r) => checked && r.status !== 'Chưa cài' && !!r.installed_id,
+};
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -23,40 +34,83 @@ function log(text, kind) {
   $('#log').scrollTop = $('#log').scrollHeight;
 }
 
+// Ô phiên bản: cắt bằng … nếu quá dài (vd "1.3.10.2586.g81a118a22460"), rê chuột để xem đủ
+function numCell(cls, text) {
+  const td = el('td', cls);
+  const v = el('span', 'c-num', text || '—');
+  v.title = text || '';
+  td.append(v);
+  return td;
+}
+
 function appCell(name, id) {
   const td = el('td', 'c-app');
   td.append(el('span', 'app-name', name || id), el('span', 'app-id mono', id));
   return td;
 }
 
+const idOf = (r) => r.id ?? r.Id;
+const nameOf = (r) => r.name ?? r.Name ?? idOf(r);
+const catOf = (r) => r.category || OTHER;
+
 // Vẽ bảng bằng textContent (không dùng innerHTML) vì tên app đến từ winget
-function render(sel, rows, cells, isLocked = () => false) {
+function render(sel, rows, cells, { selSet, isLocked = () => false, groups = false } = {}) {
   const table = $(sel);
-  table.tBodies[0].replaceChildren(...rows.map((r) => {
+  const ncols = table.tHead.rows[0].cells.length;
+  const out = [];
+  let lastCat = null;
+  for (const r of rows) {
+    if (groups && catOf(r) !== lastCat) {
+      lastCat = catOf(r);
+      const tr = el('tr', 'group');
+      const th = el('th', null, lastCat);
+      th.colSpan = ncols;
+      th.scope = 'colgroup';
+      th.append(el('span', 'group-count', String(rows.filter((x) => catOf(x) === lastCat).length)));
+      tr.append(th);
+      out.push(tr);
+    }
     const tr = el('tr');
     tr._row = r;
     const box = el('input');
     box.type = 'checkbox';
-    box.setAttribute('aria-label', `Chọn ${r.name ?? r.Name ?? r.id ?? r.Id}`);
+    box.setAttribute('aria-label', `Chọn ${nameOf(r)}`);
     box.disabled = isLocked(r);
+    box.checked = !box.disabled && selSet.has(idOf(r));
     tr.classList.toggle('is-locked', box.disabled);
-    box.onchange = () => { tr.classList.toggle('is-sel', box.checked); syncButtons(); };
+    tr.classList.toggle('is-sel', box.checked);
+    box.onchange = () => {
+      if (box.checked) selSet.add(idOf(r)); else selSet.delete(idOf(r));
+      tr.classList.toggle('is-sel', box.checked);
+      syncButtons();
+    };
     const pick = el('td', 'c-pick');
     pick.append(box);
     tr.append(pick, ...cells(r));
-    return tr;
-  }));
-  table.querySelector('.all').checked = false;
+    out.push(tr);
+  }
+  table.tBodies[0].replaceChildren(...out);
+  table.querySelector('.all').checked = rows.length > 0 && rows.every((r) => isLocked(r) || selSet.has(idOf(r)));
   table.hidden = rows.length === 0;
-  document.getElementById(`${table.id}-empty`).hidden = rows.length > 0;
   syncButtons();
 }
 
-const selected = (sel) => [...document.querySelectorAll(`${sel} tbody tr`)]
-  .filter((tr) => tr.querySelector('input').checked).map((tr) => tr._row);
+const selected = (rows, set) => rows.filter((r) => set.has(idOf(r)));
 
-function showApps(rows) {
-  appRows = rows;
+// Gom theo danh mục, giữ thứ tự xuất hiện; "Khác" luôn ở cuối
+function grouped(rows) {
+  const order = [...new Set(rows.map(catOf))].sort((a, b) => (a === OTHER) - (b === OTHER));
+  return order.flatMap((c) => rows.filter((r) => catOf(r) === c));
+}
+
+function visibleApps() {
+  const q = $('#filter').value.trim().toLowerCase();
+  if (!q) return appRows;
+  return appRows.filter((r) => [r.name, r.id, catOf(r)].some((s) => s.toLowerCase().includes(q)));
+}
+
+function drawApps() {
+  const rows = grouped(visibleApps());
   render('#apps', rows, (r) => {
     const status = checked ? r.status : 'Đang kiểm tra';
     const chip = el('span', `chip chip--${checked ? STATUS[r.status] : 'wait'}`, status);
@@ -64,11 +118,22 @@ function showApps(rows) {
     end.append(chip);
     return [
       appCell(r.name, r.id),
-      el('td', 'c-num c-hide-sm', r.version || '—'),
-      el('td', `c-num c-hide-sm${r.available ? ' is-new' : ''}`, r.available || '—'),
+      numCell('c-hide-sm', r.version),
+      numCell(`c-hide-sm${r.available ? ' is-new' : ''}`, r.available),
       end,
     ];
-  });
+  }, { selSet: selApps, groups: true });
+  $('#apps-empty').hidden = appRows.length > 0;
+  const noMatch = $('#apps-nomatch');
+  noMatch.hidden = !(appRows.length > 0 && rows.length === 0);
+  noMatch.textContent = `Không có app nào khớp "${$('#filter').value.trim()}".`;
+}
+
+function showApps(rows) {
+  appRows = rows;
+  const ids = new Set(rows.map(idOf));
+  for (const id of selApps) if (!ids.has(id)) selApps.delete(id);
+  drawApps();
   const s = $('#summary');
   if (!checked) { s.textContent = `${rows.length} app trong danh sách · đang kiểm tra máy…`; return; }
   const n = (st) => rows.filter((r) => r.status === st).length;
@@ -82,27 +147,45 @@ function showApps(rows) {
 const inList = (id) => appRows.some((a) => a.id.toLowerCase() === String(id).toLowerCase());
 function showResults(res) {
   lastResults = res;
+  for (const r of res) if (inList(r.Id)) selResults.delete(r.Id);
   render('#results', res, (r) => {
+    if (!inList(r.Id)) return [appCell(r.Name, r.Id), numCell('c-end', r.Version)];
     const end = el('td', 'c-end');
-    if (inList(r.Id)) end.append(el('span', 'chip', 'Đã có'));
-    else {
-      const v = el('span', 'c-num', r.Version || '—');
-      v.title = r.Version || '';
-      end.append(v);
-    }
+    end.append(el('span', 'chip', 'Đã có'));
     return [appCell(r.Name, r.Id), end];
-  }, (r) => inList(r.Id));
+  }, { selSet: selResults, isLocked: (r) => inList(r.Id) });
+  $('#results-empty').hidden = res.length > 0;
 }
 
+const BUTTONS = { install: ['#btnInstall', 'Cài'], update: ['#btnUpdate', 'Cập nhật'], uninstall: ['#btnUninstall', 'Gỡ'] };
 function syncButtons() {
-  const nApps = selected('#apps').length;
-  const nRes = selected('#results').length;
-  for (const b of ACTION_BUTTONS) $(b).disabled = busy || nApps === 0;
-  $('#btnAdd').disabled = busy || nRes === 0;
+  const sel = selected(appRows, selApps);
+  for (const [kind, [id, label]] of Object.entries(BUTTONS)) {
+    const n = sel.filter(ELIGIBLE[kind]).length;
+    $(id).disabled = busy || n === 0;
+    if ($(id).dataset.state !== 'loading') $(id).textContent = n ? `${label} ${n}` : label;
+  }
+  $('#btnRemove').disabled = busy || sel.length === 0;
+  $('#btnAdd').disabled = busy || selected(lastResults || [], selResults).length === 0;
   for (const b of ['#btnRefresh', '#btnSearch']) $(b).disabled = busy;
   const c = $('#selCount');
-  c.textContent = nApps ? `${nApps} đã chọn` : 'Chưa chọn app';
-  c.classList.toggle('has-sel', nApps > 0);
+  c.textContent = sel.length ? `${sel.length} đã chọn` : 'Chưa chọn app';
+  c.classList.toggle('has-sel', sel.length > 0);
+}
+
+// Hộp thoại xác nhận trong trang (không phụ thuộc confirm() của WebView); mặc định là Huỷ
+function askConfirm({ title, text, items = [], ok, danger = false }) {
+  const d = $('#confirm');
+  $('#confirm-title').textContent = title;
+  $('#confirm-text').textContent = text;
+  $('#confirm-items').replaceChildren(...items.map((t) => el('li', null, t)));
+  $('#confirm-items').hidden = items.length === 0;
+  const okBtn = $('#confirm-ok');
+  okBtn.textContent = ok;
+  okBtn.className = `btn ${danger ? 'btn--danger-solid' : 'btn--primary'}`;
+  d.returnValue = 'cancel';
+  d.showModal();
+  return new Promise((resolve) => d.addEventListener('close', () => resolve(d.returnValue === 'ok'), { once: true }));
 }
 
 // Gọi backend; khoá nút trong lúc chạy; nếu thiếu module thì hỏi cài rồi thử lại
@@ -115,7 +198,12 @@ async function call(label, cmd, args, btn) {
     return await invoke(cmd, args);
   } catch (e) {
     if (e === 'MODULE_MISSING') {
-      if (confirm('Cần cài module Microsoft.WinGet.Client (của Microsoft, từ PowerShell Gallery) cho tài khoản hiện tại. Cài ngay?')) {
+      const yes = await askConfirm({
+        title: 'Cần module WinGet',
+        text: 'Cần cài module Microsoft.WinGet.Client (của Microsoft, từ PowerShell Gallery) cho tài khoản hiện tại.',
+        ok: 'Cài module',
+      });
+      if (yes) {
         log('Đang cài module Microsoft.WinGet.Client…', 'step');
         try {
           await invoke('install_module');
@@ -124,7 +212,7 @@ async function call(label, cmd, args, btn) {
         } catch (e2) { log('Lỗi: ' + e2, 'error'); }
       } else log('Chưa có module Microsoft.WinGet.Client nên chưa kiểm tra được máy.', 'error');
     } else log('Lỗi: ' + e, 'error');
-    if (btn) { btn.dataset.state = 'error'; setTimeout(() => delete btn.dataset.state, 1600); }
+    if (btn) { btn.dataset.state = 'error'; setTimeout(() => { delete btn.dataset.state; syncButtons(); }, 1600); }
     return null;
   } finally {
     busy = false;
@@ -139,23 +227,45 @@ async function refresh() {
 }
 
 async function action(kind, label, btn) {
-  const ids = selected('#apps').map((r) => r.id);
-  if (!ids.length) return;
-  const out = await call(`${label} ${ids.join(', ')}`, 'run_action', { action: kind, ids }, btn);
+  const rows = selected(appRows, selApps).filter(ELIGIBLE[kind]);
+  if (!rows.length) return;
+  if (kind === 'uninstall') {
+    const yes = await askConfirm({
+      title: `Gỡ ${rows.length} app khỏi máy?`,
+      text: 'Các app này sẽ bị gỡ cài đặt. Không hoàn tác được; dữ liệu cá nhân của app thường vẫn còn.',
+      items: rows.map((r) => `${r.name} (${r.version || r.installed_id})`),
+      ok: `Gỡ ${rows.length} app`,
+      danger: true,
+    });
+    if (!yes) return;
+  }
+  // Gỡ theo Id thật trên máy (có thể là "ARP\…"); cài / cập nhật theo Id winget
+  const ids = rows.map((r) => (kind === 'uninstall' ? r.installed_id : r.id));
+  const interactive = $('#optInteractive').checked;
+  const out = await call(`${label} ${rows.map((r) => r.name).join(', ')}${interactive ? ' (mở bộ cài)' : ''}`,
+    'run_action', { action: kind, ids, interactive }, btn);
   if (out) { out.forEach((l) => log(l, /LỖI|fail|error/i.test(l) ? 'error' : null)); await refresh(); }
 }
 
 document.querySelectorAll('.all').forEach((all) => (all.onchange = () => {
-  all.closest('table').querySelectorAll('tbody input:not(:disabled)').forEach((b) => { b.checked = all.checked; b.onchange(); });
+  all.closest('table').querySelectorAll('tbody input:not(:disabled)').forEach((b) => {
+    if (b.checked !== all.checked) { b.checked = all.checked; b.onchange(); }
+  });
 }));
 
 $('#btnRefresh').onclick = refresh;
 $('#btnInstall').onclick = (e) => action('install', 'Cài', e.currentTarget);
 $('#btnUpdate').onclick = (e) => action('update', 'Cập nhật', e.currentTarget);
+$('#btnUninstall').onclick = (e) => action('uninstall', 'Gỡ', e.currentTarget);
+
+$('#optInteractive').checked = localStorage.getItem(PREF_INTERACTIVE) === '1';
+$('#optInteractive').onchange = (e) => localStorage.setItem(PREF_INTERACTIVE, e.target.checked ? '1' : '0');
+
+$('#filter').oninput = drawApps;
 
 // Bỏ khỏi danh sách: làm ngay, cho Hoàn tác 10 giây thay vì hộp thoại xác nhận
 $('#btnRemove').onclick = async (e) => {
-  const removed = selected('#apps').map((r) => ({ Id: r.id, Name: r.name }));
+  const removed = selected(appRows, selApps).map((r) => ({ Id: r.id, Name: r.name, Category: r.category }));
   if (!removed.length) return;
   const rows = await call(null, 'remove_apps', { ids: removed.map((a) => a.Id) }, e.currentTarget);
   if (!rows) return;
@@ -188,14 +298,17 @@ $('#searchForm').onsubmit = async (ev) => {
 $('#query').oninput = () => $('#query').removeAttribute('aria-invalid');
 
 $('#btnAdd').onclick = async (e) => {
-  const apps = selected('#results').map((r) => ({ Id: r.Id, Name: r.Name }));
+  const apps = selected(lastResults || [], selResults).map((r) => ({ Id: r.Id, Name: r.Name }));
   if (!apps.length) return;
   const rows = await call(null, 'add_apps', { apps }, e.currentTarget);
-  if (rows) { showApps(rows); log(`Đã thêm: ${apps.map((a) => a.Id).join(', ')}`); }
+  if (rows) { selResults.clear(); showApps(rows); log(`Đã thêm: ${apps.map((a) => a.Id).join(', ')}`); }
 };
 
 document.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#query').focus(); $('#query').select(); }
+  if (!(e.ctrlKey || e.metaKey)) return;
+  const k = e.key.toLowerCase();
+  const target = k === 'k' ? '#query' : k === 'f' ? '#filter' : null;
+  if (target) { e.preventDefault(); $(target).focus(); $(target).select(); }
 });
 
 (async () => {

@@ -14,17 +14,21 @@ use tauri::{AppHandle, Manager, State};
 const DEFAULT_APPS: &str = include_str!("../../apps.json");
 const MODULE: &str = "Microsoft.WinGet.Client";
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "PascalCase")]
 struct App {
     id: String,
     name: String,
+    // Rỗng = "Khác" (app thêm từ ô tìm kiếm, hoặc danh sách cũ chưa có danh mục)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    category: String,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "PascalCase", default)]
 struct Installed {
     id: Option<String>,
+    name: Option<String>,
     installed_version: Option<String>,
     is_update_available: bool,
     available: Option<String>,
@@ -34,6 +38,9 @@ struct Installed {
 struct Row {
     name: String,
     id: String,
+    category: String,
+    /// Id của gói trên máy (có thể là "ARP\..."); dùng để gỡ cài đặt. Rỗng nếu chưa cài.
+    installed_id: String,
     version: String,
     available: String,
     status: &'static str,
@@ -46,19 +53,45 @@ fn e2s(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
+/// "Postman x64 12.4.3" -> "postman x64 12 4 3": chữ thường, mọi ký tự khác chữ/số thành 1 dấu cách
+fn norm(s: &str) -> String {
+    s.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn merge(list: &[App], installed: &[Installed]) -> Vec<Row> {
     // winget Id không phân biệt hoa thường
     let map: HashMap<String, &Installed> = installed
         .iter()
         .filter_map(|p| p.id.as_ref().map(|id| (id.to_lowercase(), p)))
         .collect();
+    // App cài ngoài winget mà winget không liên kết được với gói nào thì có Id dạng "ARP\...";
+    // với những mục này chỉ còn cách so theo tên hiển thị.
+    let arp: Vec<(String, &Installed)> = installed
+        .iter()
+        .filter(|p| p.id.as_deref().is_some_and(|id| id.starts_with("ARP\\")))
+        .filter_map(|p| p.name.as_deref().map(|n| (norm(n), p)))
+        .collect();
     list.iter()
         .map(|a| {
-            let p = map.get(&a.id.to_lowercase());
+            let want = norm(&a.name);
+            let p = map.get(&a.id.to_lowercase()).copied().or_else(|| {
+                // Khớp nguyên cụm từ ở đầu tên: "postman x64 …" khớp "postman", "python 3 13" không khớp "python 3 1"
+                arp.iter()
+                    .find(|(n, _)| {
+                        !want.is_empty() && (*n == want || n.starts_with(&format!("{want} ")))
+                    })
+                    .map(|(_, p)| *p)
+            });
             let update = p.is_some_and(|p| p.is_update_available);
             Row {
                 name: a.name.clone(),
                 id: a.id.clone(),
+                category: a.category.clone(),
+                installed_id: p.and_then(|p| p.id.clone()).unwrap_or_default(),
                 version: p
                     .and_then(|p| p.installed_version.clone())
                     .unwrap_or_default(),
@@ -156,7 +189,7 @@ fn list_apps(app: AppHandle, cache: State<Cache>) -> Result<Vec<Row>, String> {
 async fn refresh(app: AppHandle, cache: State<'_, Cache>) -> Result<Vec<Row>, String> {
     let v = blocking(|| {
         run_ps(
-            "ConvertTo-Json -Depth 3 -InputObject @(Get-WinGetPackage | Select-Object Id, InstalledVersion, IsUpdateAvailable, @{ n = 'Available'; e = { @($_.AvailableVersions)[0] } })",
+            "ConvertTo-Json -Depth 3 -InputObject @(Get-WinGetPackage | Select-Object Id, Name, InstalledVersion, IsUpdateAvailable, @{ n = 'Available'; e = { @($_.AvailableVersions)[0] } })",
             &Value::Null,
             true,
         )
@@ -166,17 +199,33 @@ async fn refresh(app: AppHandle, cache: State<'_, Cache>) -> Result<Vec<Row>, St
     list_apps(app, cache)
 }
 
-#[tauri::command]
-async fn run_action(action: String, ids: Vec<String>) -> Result<Vec<String>, String> {
-    let cmdlet = match action.as_str() {
-        "install" => "Install-WinGetPackage",
-        "update" => "Update-WinGetPackage",
+/// Đoạn PowerShell cho từng thao tác (danh sách trắng: frontend không gửi được tên cmdlet).
+/// Trả về (chuẩn bị chạy 1 lần, thân vòng lặp chạy cho mỗi $id).
+fn action_script(action: &str) -> Result<(&'static str, &'static str), String> {
+    Ok(match action {
+        "install" => ("", "$r = Install-WinGetPackage -Id $id -MatchOption EqualsCaseInsensitive -Mode $mode -ErrorAction Stop"),
+        "update" => ("", "$r = Update-WinGetPackage -Id $id -MatchOption EqualsCaseInsensitive -Mode $mode -ErrorAction Stop"),
+        // Gỡ theo object gói đã cài: tra theo -Id với Id "ARP\..." báo CatalogError
+        "uninstall" => (
+            "$all = Get-WinGetPackage;",
+            "$p = @($all | Where-Object { $_.Id -eq $id })[0]; if (-not $p) { throw 'không thấy app này trên máy' }; $r = $p | Uninstall-WinGetPackage -Mode $mode -ErrorAction Stop",
+        ),
         _ => return Err(format!("Thao tác không hợp lệ: {action}")),
-    };
+    })
+}
+
+#[tauri::command]
+async fn run_action(
+    action: String,
+    ids: Vec<String>,
+    interactive: bool,
+) -> Result<Vec<String>, String> {
+    let (prep, body) = action_script(&action)?;
     let script = format!(
-        "$ErrorActionPreference = 'Continue'; ConvertTo-Json -InputObject @(foreach ($id in $a) {{ try {{ $r = {cmdlet} -Id $id -MatchOption EqualsCaseInsensitive -Mode Silent; \"$id -> $($r.Status) $($r.ExtendedErrorCode)\" }} catch {{ \"$id -> LỖI: $_\" }} }})"
+        "$ErrorActionPreference = 'Continue'; $mode = if ($a.interactive) {{ 'Interactive' }} else {{ 'Silent' }}; {prep} ConvertTo-Json -InputObject @(foreach ($id in $a.ids) {{ try {{ {body}; \"$id -> $($r.Status) $($r.ExtendedErrorCode)\" }} catch {{ \"$id -> LỖI: $_\" }} }})"
     );
-    let v = blocking(move || run_ps(&script, &serde_json::json!(ids), true)).await?;
+    let arg = serde_json::json!({ "ids": ids, "interactive": interactive });
+    let v = blocking(move || run_ps(&script, &arg, true)).await?;
     serde_json::from_value(v).map_err(e2s)
 }
 
@@ -229,6 +278,8 @@ fn apps_file(app: AppHandle) -> Result<String, String> {
 
 fn main() {
     tauri::Builder::default()
+        // Nhớ kích thước, vị trí, trạng thái phóng to của cửa sổ giữa các lần mở
+        .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(Cache::default())
         .invoke_handler(tauri::generate_handler![
             list_apps,
@@ -252,6 +303,7 @@ mod tests {
         App {
             id: id.into(),
             name: id.into(),
+            ..Default::default()
         }
     }
     fn inst(id: &str, ver: &str, upd: bool, avail: &str) -> Installed {
@@ -260,6 +312,7 @@ mod tests {
             installed_version: Some(ver.into()),
             is_update_available: upd,
             available: Some(avail.into()),
+            ..Default::default()
         }
     }
 
@@ -282,6 +335,94 @@ mod tests {
             ("Đã cài", "24.08", "")
         );
         assert_eq!((r[2].status, r[2].version.as_str()), ("Chưa cài", ""));
+    }
+
+    fn arp(id: &str, name: &str, ver: &str) -> Installed {
+        Installed {
+            id: Some(id.into()),
+            name: Some(name.into()),
+            installed_version: Some(ver.into()),
+            ..Default::default()
+        }
+    }
+    fn named(id: &str, name: &str) -> App {
+        App {
+            id: id.into(),
+            name: name.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn row_carries_category_and_installed_id() {
+        let list = [
+            App {
+                category: "Trình duyệt".into(),
+                ..named("Google.Chrome", "Google Chrome")
+            },
+            named("Git.Git", "Git"),
+            named("Foo.Bar", "Foo"),
+        ];
+        let installed = [
+            arp("ARP\\Machine\\X86\\Google Chrome", "Google Chrome", "131.0"),
+            inst("Git.Git", "2.40", false, ""),
+        ];
+        let r = merge(&list, &installed);
+        assert_eq!(r[0].category, "Trình duyệt");
+        // Gỡ phải dùng Id thật trên máy, không phải Id winget trong danh sách
+        assert_eq!(r[0].installed_id, "ARP\\Machine\\X86\\Google Chrome");
+        assert_eq!(r[1].installed_id, "Git.Git");
+        assert_eq!(r[2].installed_id, "");
+    }
+
+    #[test]
+    fn action_whitelist() {
+        assert!(action_script("install").is_ok());
+        assert!(action_script("update").is_ok());
+        assert!(action_script("uninstall")
+            .unwrap()
+            .1
+            .contains("Uninstall-WinGetPackage"));
+        assert!(action_script("Remove-Item").is_err());
+    }
+
+    #[test]
+    fn old_list_without_category_still_loads() {
+        let l: Vec<App> = serde_json::from_str(r#"[{"Id":"A.B","Name":"A"}]"#).unwrap();
+        assert_eq!(l[0].category, "");
+        // Không ghi "Category": "" ra file
+        assert!(!serde_json::to_string(&l).unwrap().contains("Category"));
+    }
+
+    // Dữ liệu thật: app cài ngoài winget hiện ra dạng ARP\..., không mang winget Id
+    #[test]
+    fn merge_falls_back_to_arp_name() {
+        let list = [
+            named("Google.Chrome", "Google Chrome"),
+            named("Postman.Postman", "Postman"),
+            named("Python.Python.3.1", "Python 3.1"),
+            named("Git.Git", "Git"),
+        ];
+        let installed = [
+            arp("ARP\\Machine\\X86\\Google Chrome", "Google Chrome", "131.0"),
+            arp("ARP\\User\\X64\\Postman", "Postman x64 12.4.3", "12.4.3"),
+            arp(
+                "ARP\\Machine\\X64\\Python 3.13",
+                "Python 3.13.1 (64-bit)",
+                "3.13.1",
+            ),
+            // tên khớp nhưng không phải mục ARP -> không dùng để đoán
+            Installed {
+                id: Some("GitHub.GitHubDesktop".into()),
+                name: Some("Git".into()),
+                ..Default::default()
+            },
+        ];
+        let r = merge(&list, &installed);
+        assert_eq!((r[0].status, r[0].version.as_str()), ("Đã cài", "131.0"));
+        assert_eq!((r[1].status, r[1].version.as_str()), ("Đã cài", "12.4.3"));
+        assert_eq!(r[2].status, "Chưa cài", "3.1 không được khớp với 3.13");
+        assert_eq!(r[3].status, "Chưa cài");
     }
 
     #[test]

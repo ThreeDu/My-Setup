@@ -1,21 +1,27 @@
-// Giả lập backend Tauri cho test UI trong trình duyệt
+// Backend Tauri giả lập cho UI test — phản chiếu các command trong src-tauri/src/main.rs.
+// Không bao giờ gọi winget thật: gỡ / cài ở đây chỉ sửa dữ liệu trong bộ nhớ.
 (() => {
+  // installedId khác Id winget = app cài ngoài winget (Id dạng ARP\...)
   const installed = {
-    'git.git': { version: '2.40.0', available: '2.47.1' },
-    '7zip.7zip': { version: '24.08', available: '' },
-    'microsoft.visualstudiocode': { version: '1.96.2', available: '' },
+    'git.git': { version: '2.40.0', available: '2.47.1', installedId: 'Git.Git' },
+    '7zip.7zip': { version: '24.08', available: '', installedId: '7zip.7zip' },
+    'google.chrome': { version: '131.0', available: '', installedId: 'ARP\\Machine\\X86\\Google Chrome' },
   };
   let list = [
-    { Id: 'Git.Git', Name: 'Git' },
-    { Id: 'Microsoft.VisualStudioCode', Name: 'Visual Studio Code' },
-    { Id: '7zip.7zip', Name: '7-Zip' },
-    { Id: 'Google.Chrome', Name: 'Google Chrome' },
+    { Id: 'Google.Chrome', Name: 'Google Chrome', Category: 'Trình duyệt' },
+    { Id: 'Mozilla.Firefox', Name: 'Mozilla Firefox', Category: 'Trình duyệt' },
+    { Id: 'Git.Git', Name: 'Git', Category: 'Lập trình' },
+    { Id: '7zip.7zip', Name: '7-Zip', Category: 'Tiện ích' },
   ];
   let refreshed = false;
   const rows = () => list.map((a) => {
     const p = refreshed && installed[a.Id.toLowerCase()];
-    return { name: a.Name, id: a.Id, version: p ? p.version : '', available: p ? p.available : '',
-      status: !p ? 'Chưa cài' : p.available ? 'Có bản mới' : 'Đã cài' };
+    return {
+      name: a.Name, id: a.Id, category: a.Category || '',
+      installed_id: p ? p.installedId : '',
+      version: p ? p.version : '', available: p ? p.available : '',
+      status: !p ? 'Chưa cài' : p.available ? 'Có bản mới' : 'Đã cài',
+    };
   });
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   window.__calls = [];
@@ -24,8 +30,8 @@
     switch (cmd) {
       case 'list_apps': return rows();
       case 'apps_file': return 'C:\\Users\\test\\AppData\\Roaming\\com.mysetup.app\\apps.json';
-      case 'refresh': await wait(400); refreshed = true; return rows();
-      case 'search': await wait(300);
+      case 'refresh': await wait(300); refreshed = true; return rows();
+      case 'search': await wait(200);
         if (args.query === 'zzz') return [];
         if (args.query === 'boom') throw 'Find-WinGetPackage : mạng lỗi';
         return [
@@ -35,9 +41,12 @@
         ];
       case 'add_apps': for (const a of args.apps) if (!list.some((x) => x.Id.toLowerCase() === a.Id.toLowerCase())) list.push(a); return rows();
       case 'remove_apps': list = list.filter((a) => !args.ids.includes(a.Id)); return rows();
-      case 'run_action': await wait(500);
-        if (args.action === 'install') for (const id of args.ids) installed[id.toLowerCase()] = { version: '1.0', available: '' };
-        if (args.action === 'update') for (const id of args.ids) if (installed[id.toLowerCase()]) installed[id.toLowerCase()].available = '';
+      case 'run_action': await wait(300);
+        for (const id of args.ids) {
+          if (args.action === 'install') installed[id.toLowerCase()] = { version: '1.0', available: '', installedId: id };
+          if (args.action === 'update' && installed[id.toLowerCase()]) installed[id.toLowerCase()].available = '';
+          if (args.action === 'uninstall') for (const k of Object.keys(installed)) if (installed[k].installedId === id) delete installed[k];
+        }
         return args.ids.map((id) => `${id} -> Ok `);
       default: throw 'unknown ' + cmd;
     }

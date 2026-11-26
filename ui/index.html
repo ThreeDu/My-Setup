@@ -17,12 +17,20 @@
     <section class="pane" aria-labelledby="h-list">
       <div class="pane-head">
         <h1 id="h-list">Danh sách của tôi</h1>
-        <div class="actions">
-          <span class="sel-count" id="selCount" aria-live="polite">Chưa chọn app</span>
-          <button id="btnInstall" class="btn btn--primary" type="button">Cài</button>
-          <button id="btnUpdate" class="btn" type="button">Cập nhật</button>
-          <button id="btnRemove" class="btn btn--quiet" type="button">Bỏ khỏi danh sách</button>
+        <div class="field field--filter">
+          <input id="filter" type="search" placeholder="Lọc theo tên, Id, danh mục…" aria-label="Lọc danh sách của tôi" autocomplete="off" spellcheck="false">
+          <kbd>Ctrl F</kbd>
         </div>
+      </div>
+      <div class="actions">
+        <span class="sel-count" id="selCount" aria-live="polite">Chưa chọn app</span>
+        <button id="btnInstall" class="btn btn--primary" type="button" title="Chỉ áp dụng cho app chưa cài">Cài</button>
+        <button id="btnUpdate" class="btn" type="button" title="Chỉ áp dụng cho app có bản mới">Cập nhật</button>
+        <button id="btnUninstall" class="btn btn--danger" type="button" title="Chỉ áp dụng cho app đã cài">Gỡ</button>
+        <button id="btnRemove" class="btn btn--quiet" type="button">Bỏ khỏi danh sách</button>
+        <label class="toggle" title="Hiện cửa sổ của bộ cài để tự chọn tuỳ chọn, thay vì cài im lặng">
+          <input type="checkbox" id="optInteractive"> Mở bộ cài
+        </label>
       </div>
       <div class="table-wrap">
         <table id="apps">
@@ -36,6 +44,7 @@
           <tbody></tbody>
         </table>
         <p class="empty" id="apps-empty" hidden>Danh sách đang trống. Tìm app ở cột <b>Tìm trên winget</b> để thêm vào.</p>
+        <p class="empty" id="apps-nomatch" hidden></p>
       </div>
     </section>
 
@@ -72,6 +81,18 @@
     </div>
     <div class="log" id="log" role="log" aria-live="polite"></div>
   </footer>
+
+  <dialog id="confirm" class="dialog" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <ul id="confirm-items"></ul>
+      <div class="dialog-actions">
+        <button class="btn" value="cancel" autofocus>Huỷ</button>
+        <button class="btn" id="confirm-ok" value="ok"></button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="main.js"></script>
 </body>
