@@ -1,7 +1,7 @@
 name: Release
 
-# Đẩy tag dạng v0.2.0 -> build bộ cài NSIS và tạo GitHub Release ở dạng nháp (draft).
-# Nhớ nâng "version" trong src-tauri/tauri.conf.json cho khớp với tag trước khi tag.
+# Đẩy tag dạng v0.2.0 -> build my-setup.exe (chạy thẳng, không cần cài) và tạo GitHub Release
+# ở dạng nháp (draft) kèm file exe. Nâng "version" trong src-tauri/tauri.conf.json cho khớp tag trước.
 on:
   push:
     tags: ['v*']
@@ -14,22 +14,37 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+
+      # Chặn sớm lỗi hay gặp nhất: quên nâng version trước khi tag
+      - name: Tag phải khớp version trong tauri.conf.json
+        shell: bash
+        run: |
+          node -e "
+            const v = require('./src-tauri/tauri.conf.json').version;
+            const t = process.env.GITHUB_REF_NAME.replace(/^v/, '');
+            if (v !== t) { console.error('::error::Tag v' + t + ' không khớp version ' + v + ' trong src-tauri/tauri.conf.json'); process.exit(1); }
+            console.log('version ' + v + ' khớp tag');
+          "
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
       - run: npm ci
       - run: cargo test --locked
         working-directory: src-tauri
-      - uses: tauri-apps/tauri-action@v0
+      - run: npx tauri build --no-bundle
+
+      - name: Tạo Release nháp kèm my-setup.exe
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: My-Setup ${{ github.ref_name }}
-          releaseBody: Bộ cài Windows (NSIS). Xem commit để biết thay đổi.
-          releaseDraft: true
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" src-tauri/target/release/my-setup.exe \
+            --draft --verify-tag \
+            --title "My-Setup $GITHUB_REF_NAME" \
+            --notes "Tải **my-setup.exe** trong phần Assets rồi chạy, không cần cài. Lần đầu Windows SmartScreen sẽ cảnh báo vì file chưa ký số: bấm More info → Run anyway."
