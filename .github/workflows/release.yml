@@ -1,0 +1,35 @@
+name: Release
+
+# Đẩy tag dạng v0.2.0 -> build bộ cài NSIS và tạo GitHub Release ở dạng nháp (draft).
+# Nhớ nâng "version" trong src-tauri/tauri.conf.json cho khớp với tag trước khi tag.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: cargo test --locked
+        working-directory: src-tauri
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: My-Setup ${{ github.ref_name }}
+          releaseBody: Bộ cài Windows (NSIS). Xem commit để biết thay đổi.
+          releaseDraft: true

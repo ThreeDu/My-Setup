@@ -1,0 +1,6 @@
+[
+  { "Id": "Git.Git", "Name": "Git" },
+  { "Id": "Microsoft.VisualStudioCode", "Name": "Visual Studio Code" },
+  { "Id": "7zip.7zip", "Name": "7-Zip" },
+  { "Id": "Google.Chrome", "Name": "Google Chrome" }
+]

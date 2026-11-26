@@ -1,0 +1,60 @@
+/* Hallmark · tokens · theme: Cobalt · paper band: light · display: grotesk-sans · accent hue: cool (256) */
+:root {
+  /* Paper + ink — cool engineered near-white, cool charcoal (never #fff / #000) */
+  --color-paper:        oklch(98.5% 0.004 250);
+  --color-paper-2:      oklch(96.5% 0.006 252);
+  --color-rule:         oklch(91% 0.008 255);
+  --color-rule-2:       oklch(83% 0.012 256);
+  --color-ink:          oklch(24% 0.02 258);
+  --color-ink-2:        oklch(34% 0.018 257);
+  --color-muted:        oklch(50% 0.014 257);
+
+  /* The one signal */
+  --color-accent:       oklch(58% 0.20 256);
+  --color-accent-hover: oklch(52% 0.20 256);
+  --color-accent-ink:   oklch(98.5% 0.004 250);
+  --color-accent-wash:  oklch(95.5% 0.025 256);
+  --color-focus:        oklch(58% 0.20 256);
+
+  /* Graphite band (log) — the page's one dark beat */
+  --color-graphite:       oklch(22% 0.016 260);
+  --color-graphite-rule:  oklch(32% 0.016 260);
+  --color-graphite-ink:   oklch(90% 0.01 255);
+  --color-graphite-muted: oklch(68% 0.014 257);
+  --color-accent-on-dark: oklch(74% 0.14 256);
+
+  /* Failure only — success stays silent */
+  --color-danger:         oklch(53% 0.19 27);
+  --color-danger-on-dark: oklch(76% 0.13 27);
+
+  --font-display: "Space Grotesk Variable", "Segoe UI", sans-serif;
+  --font-body:    "Inter Variable", "Segoe UI", sans-serif;
+  --font-mono:    "JetBrains Mono Variable", Consolas, monospace;
+
+  --text-2xs: 0.6875rem;
+  --text-xs:  0.75rem;
+  --text-sm:  0.8125rem;
+  --text-md:  0.875rem;
+  --text-lg:  1.125rem;
+  --text-xl:  1.5rem;
+
+  --space-3xs: 0.125rem;
+  --space-2xs: 0.25rem;
+  --space-xs:  0.5rem;
+  --space-sm:  0.75rem;
+  --space-md:  1rem;
+  --space-lg:  1.5rem;
+  --space-xl:  2rem;
+
+  --radius-control: 6px;
+  --radius-chip:    4px;
+  --rule-w:         1px;
+  --control-h:      2rem;
+  --log-h:          8.5rem;
+
+  --ease-out:    cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in:     cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-instant: 100ms;
+  --dur-short:   160ms;
+}

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My-Setup</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <span class="wordmark">My-Setup</span>
+    <p class="summary" id="summary">Đang đọc danh sách…</p>
+    <button id="btnRefresh" class="btn" type="button">Làm mới</button>
+  </header>
+
+  <main class="split">
+    <section class="pane" aria-labelledby="h-list">
+      <div class="pane-head">
+        <h1 id="h-list">Danh sách của tôi</h1>
+        <div class="actions">
+          <span class="sel-count" id="selCount" aria-live="polite">Chưa chọn app</span>
+          <button id="btnInstall" class="btn btn--primary" type="button">Cài</button>
+          <button id="btnUpdate" class="btn" type="button">Cập nhật</button>
+          <button id="btnRemove" class="btn btn--quiet" type="button">Bỏ khỏi danh sách</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="apps">
+          <thead><tr>
+            <th class="c-pick"><input type="checkbox" class="all" aria-label="Chọn tất cả app"></th>
+            <th class="label">App</th>
+            <th class="label c-hide-sm">Phiên bản</th>
+            <th class="label c-hide-sm">Bản mới</th>
+            <th class="label c-end">Trạng thái</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="empty" id="apps-empty" hidden>Danh sách đang trống. Tìm app ở cột <b>Tìm trên winget</b> để thêm vào.</p>
+      </div>
+    </section>
+
+    <section class="pane find" aria-labelledby="h-find">
+      <h2 id="h-find">Tìm trên winget</h2>
+      <form id="searchForm" class="search" role="search">
+        <div class="field">
+          <input id="query" type="search" placeholder="7zip, discord, python…" aria-label="Tên app cần tìm" autocomplete="off" spellcheck="false">
+          <kbd>Ctrl K</kbd>
+        </div>
+        <button id="btnSearch" class="btn" type="submit">Tìm</button>
+      </form>
+      <div class="table-wrap">
+        <table id="results" hidden>
+          <thead><tr>
+            <th class="c-pick"><input type="checkbox" class="all" aria-label="Chọn tất cả kết quả"></th>
+            <th class="label">App</th>
+            <th class="label c-end">Phiên bản</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="empty" id="results-empty">Gõ tên app rồi nhấn <b>Enter</b>. Tối đa 50 kết quả.</p>
+      </div>
+      <div class="find-foot">
+        <button id="btnAdd" class="btn" type="button">Thêm vào danh sách</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="log-band">
+    <div class="log-head">
+      <span class="label">Nhật ký</span>
+      <button id="btnUndo" class="undo" type="button" hidden>Hoàn tác</button>
+    </div>
+    <div class="log" id="log" role="log" aria-live="polite"></div>
+  </footer>
+
+  <script src="main.js"></script>
+</body>
+</html>
