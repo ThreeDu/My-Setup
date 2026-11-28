@@ -82,17 +82,27 @@ test('đang lọc thì mở hết nhóm; Thu gọn / Mở tất cả', async ({ 
 });
 
 test('nhiều app: chạy lần lượt, nhật ký cho biết app nào xong, app nào đang chờ', async ({ page }) => {
+  // Backend giả giữ từng lệnh cài cho tới khi test thả ra → kiểm tra được trạng thái giữa chừng
+  // một cách tất định (không phụ thuộc tốc độ máy)
+  await page.evaluate(() => { window.__hold = true; });
+  const release = async () => {
+    await expect.poll(() => page.evaluate(() => window.__gates.length)).toBe(1);
+    await page.evaluate(() => window.__release());
+  };
   await pick(page, 'Mozilla Firefox');
   await pick(page, 'ChatGPT');
   await page.locator('#btnInstall').click();
   const q = page.locator('#log .log-line:has(.log-pos)');
-  // Trong lúc app 1 đang cài, app 2 phải hiện là đang chờ, nút hiện tiến độ
+  // App 1 đang cài, app 2 đang chờ, nút hiện tiến độ
   await expect(q.nth(0)).toContainText('1/2Mozilla Firefoxđang cài…');
   await expect(q.nth(1)).toContainText('2/2ChatGPTđang chờ');
   await expect(page.locator('#btnInstall')).toHaveText('Cài 1/2');
+  await release();
   // App 1 xong thì tới lượt app 2
   await expect(q.nth(0)).toHaveClass(/is-ok/);
-  await expect(q.nth(1)).toContainText('đang cài…');
+  await expect(q.nth(1)).toContainText('2/2ChatGPTđang cài…');
+  await expect(page.locator('#btnInstall')).toHaveText('Cài 2/2');
+  await release();
   await expect(q.nth(1)).toHaveClass(/is-ok/);
   await expect(page.locator('#log')).toContainText('Xong 2/2.');
   // Mỗi app một lần gọi, đúng thứ tự

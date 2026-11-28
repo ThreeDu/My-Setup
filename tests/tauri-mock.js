@@ -27,6 +27,11 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   window.__calls = [];
   window.__failIds = []; // test đặt Id vào đây để giả lập cài / cập nhật / gỡ bị lỗi
+  // __hold = true: mỗi run_action đứng chờ tới khi test gọi __release(), để test bắt được
+  // trạng thái giữa chừng mà không phải chạy đua với thời gian (CI chậm hơn máy dev)
+  window.__hold = false;
+  window.__gates = [];
+  window.__release = () => { const g = window.__gates.shift(); if (g) g(); return !!g; };
   window.__TAURI__ = { core: { invoke: async (cmd, args) => {
     window.__calls.push([cmd, args]);
     switch (cmd) {
@@ -42,7 +47,8 @@
         ];
       case 'add_apps': for (const a of args.apps) if (!list.some((x) => x.Id.toLowerCase() === a.Id.toLowerCase())) list.push(a); return rows();
       case 'remove_apps': list = list.filter((a) => !args.ids.includes(a.Id)); return rows();
-      case 'run_action': await wait(300);
+      case 'run_action':
+        if (window.__hold) await new Promise((r) => window.__gates.push(r)); else await wait(300);
         if (args.ids.some((id) => window.__failIds.includes(id))) return args.ids.map((id) => `${id} -> InstallError 0x8A15000F`);
         for (const id of args.ids) {
           if (args.action === 'install') installed[id.toLowerCase()] = { version: '1.0', available: '', installedId: id };
