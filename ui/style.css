@@ -5,6 +5,7 @@
 @import url("tokens.css");
 
 *, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; } /* thắng mọi display: flex/grid của component */
 html, body { overflow-x: clip; }
 html { -webkit-text-size-adjust: 100%; }
 
@@ -310,6 +311,22 @@ tr.group th {
 .empty b { color: var(--color-ink-2); font-weight: 500; }
 
 .find-foot { display: flex; justify-content: flex-end; }
+.find-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+
+/* Collapsed search pane: the list takes the full width */
+.split.is-collapsed { grid-template-columns: minmax(0, 1fr); }
+
+/* Shortcut hint inside a button */
+.btn kbd {
+  padding: var(--space-3xs) var(--space-2xs);
+  border: var(--rule-w) solid var(--color-rule-2);
+  border-radius: var(--radius-chip);
+  font: 500 var(--text-2xs)/1 var(--font-mono);
+  color: var(--color-muted);
+}
+#btnFind[aria-expanded="true"] { border-color: var(--color-accent); }
+
+#apps-nomatch { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
 
 /* ---------- Graphite log band ---------- */
 .log-band {
@@ -350,6 +367,21 @@ tr.group th {
 .log-line.is-error { color: var(--color-danger-on-dark); }
 .log-line.is-step::before { content: "› "; color: var(--color-accent-on-dark); }
 
+/* Queue rows: one per app, updated in place (chờ → đang chạy → xong / lỗi) */
+.log-pos { display: inline-block; min-width: 3.5em; color: var(--color-graphite-muted); font-variant-numeric: tabular-nums; }
+.log-name { margin-right: var(--space-sm); }
+.log-state { color: var(--color-graphite-muted); }
+.log-state::before { display: inline-block; width: 1.25em; }
+.log-line.is-wait { color: var(--color-graphite-muted); }
+.log-line.is-wait .log-state::before { content: "·"; }
+.log-line.is-run .log-name { color: var(--color-graphite-ink); font-weight: 600; }
+.log-line.is-run .log-state { color: var(--color-accent-on-dark); }
+.log-line.is-run .log-state::before { content: "›"; }
+.log-line.is-ok .log-state { color: var(--color-ok-on-dark); }
+.log-line.is-ok .log-state::before { content: "✓"; }
+.log-line.is-error .log-state { color: inherit; }
+.log-line.is-error .log-state::before { content: "✕"; }
+
 /* ---------- Confirm dialog ---------- */
 .dialog {
   width: min(28rem, calc(100% - 2 * var(--space-md)));
@@ -379,8 +411,8 @@ tr.group th {
   body { height: auto; min-height: 100vh; }
   .top { flex-wrap: wrap; padding: var(--space-sm) var(--space-md); }
   .summary { order: 3; flex-basis: 100%; margin: 0; }
-  .top .btn { margin-left: auto; }
-  .field kbd { display: none; }
+  #btnFind { margin-left: auto; }
+  .field kbd, .btn kbd { display: none; }
   .split { grid-template-columns: minmax(0, 1fr); }
   .pane { padding: var(--space-md); }
   .pane + .pane { border-left: 0; border-top: var(--rule-w) solid var(--color-rule); }

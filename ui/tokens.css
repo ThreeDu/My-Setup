@@ -26,6 +26,7 @@
   --color-graphite-ink:   oklch(88% 0.01 255);
   --color-graphite-muted: oklch(62% 0.014 257);
   --color-accent-on-dark: oklch(74% 0.14 256);
+  --color-ok-on-dark:     oklch(78% 0.12 155); /* chỉ dùng cho dòng "đã xong" trong hàng đợi */
 
   /* Failure only — success stays silent */
   --color-danger:         oklch(70% 0.16 27);

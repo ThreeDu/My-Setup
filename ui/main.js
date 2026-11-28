@@ -7,7 +7,7 @@ const PREF_INTERACTIVE = 'mysetup.interactive';
 let appRows = [];
 let lastResults = null;
 let checked = false; // chưa Làm mới lần nào thì chưa biết trạng thái thật
-let busy = false;
+let busyDepth = 0; // > 0 khi đang chạy; đếm để cả lượt nhiều app giữ trạng thái bận
 let undoTimer = null;
 // Lựa chọn giữ theo Id để không mất khi lọc / vẽ lại bảng
 const selApps = new Set();
@@ -124,9 +124,18 @@ function drawApps() {
     ];
   }, { selSet: selApps, groups: true });
   $('#apps-empty').hidden = appRows.length > 0;
-  const noMatch = $('#apps-nomatch');
-  noMatch.hidden = !(appRows.length > 0 && rows.length === 0);
-  noMatch.textContent = `Không có app nào khớp "${$('#filter').value.trim()}".`;
+  const q = $('#filter').value.trim();
+  $('#apps-nomatch').hidden = !(appRows.length > 0 && rows.length === 0);
+  $('#apps-nomatch-text').textContent = `Danh sách chưa có app nào khớp "${q}".`;
+  $('#btnFindFromFilter').textContent = `Tìm "${q}" trên winget`;
+}
+
+// Phần tìm trên winget thu gọn mặc định; mở khi cần (nút, Ctrl K, hoặc lọc không ra kết quả)
+function setFind(open) {
+  $('#findPane').hidden = !open;
+  $('#split').classList.toggle('is-collapsed', !open);
+  $('#btnFind').setAttribute('aria-expanded', String(open));
+  if (open) { $('#query').focus(); $('#query').select(); }
 }
 
 function showApps(rows) {
@@ -162,12 +171,12 @@ function syncButtons() {
   const sel = selected(appRows, selApps);
   for (const [kind, [id, label]] of Object.entries(BUTTONS)) {
     const n = sel.filter(ELIGIBLE[kind]).length;
-    $(id).disabled = busy || n === 0;
+    $(id).disabled = busyDepth > 0 || n === 0;
     if ($(id).dataset.state !== 'loading') $(id).textContent = n ? `${label} ${n}` : label;
   }
-  $('#btnRemove').disabled = busy || sel.length === 0;
-  $('#btnAdd').disabled = busy || selected(lastResults || [], selResults).length === 0;
-  for (const b of ['#btnRefresh', '#btnSearch']) $(b).disabled = busy;
+  $('#btnRemove').disabled = busyDepth > 0 || sel.length === 0;
+  $('#btnAdd').disabled = busyDepth > 0 || selected(lastResults || [], selResults).length === 0;
+  for (const b of ['#btnRefresh', '#btnSearch']) $(b).disabled = busyDepth > 0;
   const c = $('#selCount');
   c.textContent = sel.length ? `${sel.length} đã chọn` : 'Chưa chọn app';
   c.classList.toggle('has-sel', sel.length > 0);
@@ -191,7 +200,7 @@ function askConfirm({ title, text, items = [], ok, danger = false }) {
 // Gọi backend; khoá nút trong lúc chạy; nếu thiếu module thì hỏi cài rồi thử lại
 async function call(label, cmd, args, btn) {
   if (label) log(label + '…', 'step');
-  busy = true;
+  busyDepth++;
   if (btn) btn.dataset.state = 'loading';
   syncButtons();
   try {
@@ -215,7 +224,7 @@ async function call(label, cmd, args, btn) {
     if (btn) { btn.dataset.state = 'error'; setTimeout(() => { delete btn.dataset.state; syncButtons(); }, 1600); }
     return null;
   } finally {
-    busy = false;
+    busyDepth--;
     if (btn?.dataset.state === 'loading') delete btn.dataset.state;
     syncButtons();
   }
@@ -239,12 +248,57 @@ async function action(kind, label, btn) {
     });
     if (!yes) return;
   }
-  // Gỡ theo Id thật trên máy (có thể là "ARP\…"); cài / cập nhật theo Id winget
-  const ids = rows.map((r) => (kind === 'uninstall' ? r.installed_id : r.id));
   const interactive = $('#optInteractive').checked;
-  const out = await call(`${label} ${rows.map((r) => r.name).join(', ')}${interactive ? ' (mở bộ cài)' : ''}`,
-    'run_action', { action: kind, ids, interactive }, btn);
-  if (out) { out.forEach((l) => log(l, /LỖI|fail|error/i.test(l) ? 'error' : null)); await refresh(); }
+  const [doing, done] = VERB[kind];
+  log(`${label} ${rows.length} app${interactive ? ' (mở bộ cài)' : ''}`, 'step');
+  // Hàng đợi trong nhật ký: mỗi app một dòng, cập nhật tại chỗ (chờ → đang chạy → xong / lỗi)
+  const lines = rows.map((r, i) => queueLine(`${i + 1}/${rows.length}`, r.name));
+  let failed = 0;
+  busyDepth++;
+  btn.dataset.state = 'loading';
+  try {
+    // Chạy lần lượt từng app (mỗi lần một lệnh) để biết app nào xong, app nào đang tới lượt
+    for (const [i, r] of rows.entries()) {
+      btn.textContent = `${label} ${i + 1}/${rows.length}`;
+      lines[i].set(`${doing}…`, 'run');
+      // Gỡ theo Id thật trên máy (có thể là "ARP\…"); cài / cập nhật theo Id winget
+      const id = kind === 'uninstall' ? r.installed_id : r.id;
+      const msg = (await call(null, 'run_action', { action: kind, ids: [id], interactive }))?.[0] ?? '';
+      const result = msg.split('->')[1]?.trim() || 'không chạy được';
+      const ok = /^Ok\b/.test(result);
+      if (!ok) failed++;
+      lines[i].set(ok ? done : `lỗi: ${result}`, ok ? 'ok' : 'error');
+    }
+  } finally {
+    busyDepth--;
+    delete btn.dataset.state;
+    syncButtons();
+  }
+  log(`Xong ${rows.length - failed}/${rows.length}${failed ? ` · ${failed} lỗi` : ''}.`, failed ? 'error' : null);
+  await refresh();
+}
+
+const VERB = {
+  install: ['đang cài', 'đã cài'],
+  update: ['đang cập nhật', 'đã cập nhật'],
+  uninstall: ['đang gỡ', 'đã gỡ'],
+};
+
+function queueLine(pos, name) {
+  const time = el('span', 'log-time', new Date().toLocaleTimeString('vi-VN'));
+  const state = el('span', 'log-state', 'đang chờ');
+  const line = el('div', 'log-line is-wait');
+  line.append(time, el('span', 'log-pos', pos), el('span', 'log-name', name), state);
+  $('#log').append(line);
+  $('#log').scrollTop = $('#log').scrollHeight;
+  return {
+    set(text, kind) {
+      time.textContent = new Date().toLocaleTimeString('vi-VN');
+      state.textContent = text;
+      line.className = `log-line is-${kind}`;
+      line.scrollIntoView({ block: 'nearest' });
+    },
+  };
 }
 
 document.querySelectorAll('.all').forEach((all) => (all.onchange = () => {
@@ -296,6 +350,18 @@ $('#searchForm').onsubmit = async (ev) => {
   }
 };
 $('#query').oninput = () => $('#query').removeAttribute('aria-invalid');
+$('#query').onkeydown = (e) => {
+  if (e.key === 'Escape' && !$('#query').value) { setFind(false); $('#btnFind').focus(); }
+};
+
+$('#btnFind').onclick = () => setFind($('#findPane').hidden);
+$('#btnFindClose').onclick = () => { setFind(false); $('#btnFind').focus(); };
+// Lọc danh sách không ra app nào → mở phần tìm trên winget với sẵn từ khoá đó
+$('#btnFindFromFilter').onclick = () => {
+  setFind(true);
+  $('#query').value = $('#filter').value.trim();
+  $('#searchForm').requestSubmit();
+};
 
 $('#btnAdd').onclick = async (e) => {
   const apps = selected(lastResults || [], selResults).map((r) => ({ Id: r.Id, Name: r.Name }));
@@ -307,13 +373,12 @@ $('#btnAdd').onclick = async (e) => {
 document.addEventListener('keydown', (e) => {
   if (!(e.ctrlKey || e.metaKey)) return;
   const k = e.key.toLowerCase();
-  const target = k === 'k' ? '#query' : k === 'f' ? '#filter' : null;
-  if (target) { e.preventDefault(); $(target).focus(); $(target).select(); }
+  if (k === 'k') { e.preventDefault(); setFind(true); }
+  if (k === 'f') { e.preventDefault(); $('#filter').focus(); $('#filter').select(); }
 });
 
 (async () => {
   const rows = await call(null, 'list_apps');
   if (rows) showApps(rows);
-  log('Danh sách lưu tại: ' + (await invoke('apps_file')));
   refresh();
 })();

@@ -271,11 +271,6 @@ async fn install_module() -> Result<(), String> {
     blocking(move || run_ps(&script, &Value::Null, false).map(|_| ())).await
 }
 
-#[tauri::command]
-fn apps_file(app: AppHandle) -> Result<String, String> {
-    Ok(apps_path(&app)?.display().to_string())
-}
-
 fn main() {
     tauri::Builder::default()
         // Nhớ kích thước, vị trí, trạng thái phóng to của cửa sổ giữa các lần mở
@@ -288,8 +283,7 @@ fn main() {
             search,
             add_apps,
             remove_apps,
-            install_module,
-            apps_file
+            install_module
         ])
         .run(tauri::generate_context!())
         .expect("không khởi động được My-Setup");

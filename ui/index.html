@@ -10,10 +10,11 @@
   <header class="top">
     <span class="wordmark">My-Setup</span>
     <p class="summary" id="summary">Đang đọc danh sách…</p>
+    <button id="btnFind" class="btn" type="button" aria-controls="findPane" aria-expanded="false">Tìm trên winget <kbd>Ctrl K</kbd></button>
     <button id="btnRefresh" class="btn" type="button">Làm mới</button>
   </header>
 
-  <main class="split">
+  <main class="split is-collapsed" id="split">
     <section class="pane" aria-labelledby="h-list">
       <div class="pane-head">
         <h1 id="h-list">Danh sách của tôi</h1>
@@ -43,17 +44,22 @@
           </tr></thead>
           <tbody></tbody>
         </table>
-        <p class="empty" id="apps-empty" hidden>Danh sách đang trống. Tìm app ở cột <b>Tìm trên winget</b> để thêm vào.</p>
-        <p class="empty" id="apps-nomatch" hidden></p>
+        <p class="empty" id="apps-empty" hidden>Danh sách đang trống. Bấm <b>Tìm trên winget</b> để thêm app.</p>
+        <div class="empty" id="apps-nomatch" hidden>
+          <span id="apps-nomatch-text"></span>
+          <button id="btnFindFromFilter" class="btn" type="button"></button>
+        </div>
       </div>
     </section>
 
-    <section class="pane find" aria-labelledby="h-find">
-      <h2 id="h-find">Tìm trên winget</h2>
+    <section class="pane find" id="findPane" aria-labelledby="h-find" hidden>
+      <div class="find-head">
+        <h2 id="h-find">Tìm trên winget</h2>
+        <button id="btnFindClose" class="btn btn--quiet" type="button" aria-label="Thu gọn phần tìm trên winget">Thu gọn</button>
+      </div>
       <form id="searchForm" class="search" role="search">
         <div class="field">
           <input id="query" type="search" placeholder="7zip, discord, python…" aria-label="Tên app cần tìm" autocomplete="off" spellcheck="false">
-          <kbd>Ctrl K</kbd>
         </div>
         <button id="btnSearch" class="btn" type="submit">Tìm</button>
       </form>

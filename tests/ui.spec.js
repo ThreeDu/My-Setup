@@ -31,15 +31,76 @@ const pick = (page, name) => page.getByRole('checkbox', { name: `Chọn ${name}`
 const runCalls = (page) => page.evaluate(() => window.__calls.filter(([c]) => c === 'run_action').map(([, a]) => a));
 
 test('hiện danh sách với trạng thái thật sau khi làm mới', async ({ page }) => {
-  await expect(page.locator('#summary')).toHaveText('4 app · 3 đã cài · 1 có bản mới');
+  await expect(page.locator('#summary')).toHaveText('5 app · 3 đã cài · 1 có bản mới');
   await expect(row(page, '#apps', 'Git.Git').locator('.chip')).toHaveText('Có bản mới');
   await expect(row(page, '#apps', 'Mozilla.Firefox').locator('.chip')).toHaveText('Chưa cài');
   await expect(row(page, '#apps', 'Google.Chrome').locator('.chip')).toHaveText('Đã cài');
+  // Đường dẫn file danh sách không còn hiện trong nhật ký
+  await expect(page.locator('#log')).not.toContainText('Danh sách lưu tại');
 });
 
 test('app được nhóm theo danh mục', async ({ page }) => {
   const groups = page.locator('#apps tr.group th');
-  await expect(groups).toHaveText(['Trình duyệt2', 'Lập trình1', 'Tiện ích1']);
+  await expect(groups).toHaveText(['Trình duyệt2', 'AI1', 'Lập trình1', 'Tiện ích1']);
+});
+
+test('nhiều app: chạy lần lượt, nhật ký cho biết app nào xong, app nào đang chờ', async ({ page }) => {
+  await pick(page, 'Mozilla Firefox');
+  await pick(page, 'ChatGPT');
+  await page.locator('#btnInstall').click();
+  const q = page.locator('#log .log-line:has(.log-pos)');
+  // Trong lúc app 1 đang cài, app 2 phải hiện là đang chờ, nút hiện tiến độ
+  await expect(q.nth(0)).toContainText('1/2Mozilla Firefoxđang cài…');
+  await expect(q.nth(1)).toContainText('2/2ChatGPTđang chờ');
+  await expect(page.locator('#btnInstall')).toHaveText('Cài 1/2');
+  // App 1 xong thì tới lượt app 2
+  await expect(q.nth(0)).toHaveClass(/is-ok/);
+  await expect(q.nth(1)).toContainText('đang cài…');
+  await expect(q.nth(1)).toHaveClass(/is-ok/);
+  await expect(page.locator('#log')).toContainText('Xong 2/2.');
+  // Mỗi app một lần gọi, đúng thứ tự
+  expect((await runCalls(page)).map((a) => a.ids)).toEqual([['Mozilla.Firefox'], ['OpenAI.ChatGPT']]);
+  await expect(row(page, '#apps', 'OpenAI.ChatGPT').locator('.chip')).toHaveText('Đã cài');
+});
+
+test('nhiều app: một app lỗi thì báo lỗi dòng đó và vẫn chạy tiếp app sau', async ({ page }) => {
+  await page.evaluate(() => window.__failIds.push('Mozilla.Firefox'));
+  await pick(page, 'Mozilla Firefox');
+  await pick(page, 'ChatGPT');
+  await page.locator('#btnInstall').click();
+  const q = page.locator('#log .log-line:has(.log-pos)');
+  await expect(q.nth(1)).toHaveClass(/is-ok/);
+  await expect(q.nth(0)).toHaveClass(/is-error/);
+  await expect(q.nth(0)).toContainText('lỗi: InstallError 0x8A15000F');
+  await expect(page.locator('#log')).toContainText('Xong 1/2 · 1 lỗi.');
+  // Nhãn nút không kẹt ở "Cài 2/2": Firefox lỗi vẫn chưa cài, vẫn được chọn → bấm lại để thử lại
+  await expect(page.locator('#btnInstall')).toHaveText('Cài 1');
+  await expect(page.locator('#btnInstall')).toBeEnabled();
+});
+
+test('phần tìm trên winget thu gọn mặc định, mở / đóng khi cần', async ({ page }) => {
+  await expect(page.locator('#findPane')).toBeHidden();
+  await page.locator('#btnFind').click();
+  await expect(page.locator('#findPane')).toBeVisible();
+  await expect(page.locator('#query')).toBeFocused();
+  await page.keyboard.press('Escape'); // ô tìm rỗng + Esc = thu gọn
+  await expect(page.locator('#findPane')).toBeHidden();
+  await expect(page.locator('#btnFind')).toBeFocused();
+  await page.keyboard.press('Control+k');
+  await expect(page.locator('#findPane')).toBeVisible();
+  await page.locator('#btnFindClose').click();
+  await expect(page.locator('#findPane')).toBeHidden();
+});
+
+test('lọc không ra app nào thì mở phần tìm trên winget với sẵn từ khoá', async ({ page }) => {
+  await page.locator('#filter').fill('zip');
+  await page.locator('#filter').fill('nanazip');
+  const btn = page.locator('#btnFindFromFilter');
+  await expect(btn).toHaveText('Tìm "nanazip" trên winget');
+  await btn.click();
+  await expect(page.locator('#findPane')).toBeVisible();
+  await expect(page.locator('#query')).toHaveValue('nanazip');
+  await expect(row(page, '#results', 'M2Team.NanaZip')).toBeVisible();
 });
 
 test('lọc danh sách theo tên / Id / danh mục, giữ lựa chọn khi lọc', async ({ page }) => {
@@ -138,6 +199,7 @@ test('bỏ khỏi danh sách rồi hoàn tác, giữ nguyên danh mục', async 
 });
 
 test('tìm không có kết quả, tìm lỗi, ô tìm rỗng', async ({ page }) => {
+  await page.keyboard.press('Control+k');
   await page.locator('#query').fill('zzz');
   await page.keyboard.press('Enter');
   await expect(page.locator('#results-empty')).toHaveText('Không có app nào khớp "zzz".');
