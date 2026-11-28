@@ -44,6 +44,43 @@ test('app được nhóm theo danh mục', async ({ page }) => {
   await expect(groups).toHaveText(['Trình duyệt2', 'AI1', 'Lập trình1', 'Tiện ích1']);
 });
 
+const groupBtn = (page, cat) => page.locator('#apps .group-toggle', { has: page.locator('.group-name', { hasText: new RegExp(`^${cat}$`) }) });
+
+test('thu gọn / mở từng danh mục, được nhớ sau khi mở lại app', async ({ page }) => {
+  await groupBtn(page, 'AI').click();
+  await expect(groupBtn(page, 'AI')).toHaveAttribute('aria-expanded', 'false');
+  await expect(row(page, '#apps', 'OpenAI.ChatGPT')).toHaveCount(0);
+  await expect(row(page, '#apps', 'Git.Git')).toHaveCount(1); // nhóm khác vẫn mở
+  await page.reload();
+  await expect(page.locator('#summary')).toContainText('có bản mới');
+  await expect(groupBtn(page, 'AI')).toHaveAttribute('aria-expanded', 'false');
+  await expect(row(page, '#apps', 'OpenAI.ChatGPT')).toHaveCount(0);
+  await groupBtn(page, 'AI').click();
+  await expect(row(page, '#apps', 'OpenAI.ChatGPT')).toHaveCount(1);
+});
+
+test('nhóm đang đóng vẫn giữ lựa chọn và nhắc số app đã chọn', async ({ page }) => {
+  await pick(page, 'ChatGPT');
+  await groupBtn(page, 'AI').click();
+  await expect(groupBtn(page, 'AI').locator('.group-sel')).toHaveText('1 đã chọn');
+  await expect(page.locator('#btnInstall')).toHaveText('Cài 1');
+});
+
+test('đang lọc thì mở hết nhóm; Thu gọn / Mở tất cả', async ({ page }) => {
+  await page.locator('#btnCollapseAll').click();
+  await expect(page.locator('#apps tbody tr:not(.group)')).toHaveCount(0);
+  await expect(page.locator('#btnCollapseAll')).toHaveText('Mở tất cả');
+  await page.locator('#filter').fill('chat');
+  await expect(row(page, '#apps', 'OpenAI.ChatGPT')).toHaveCount(1); // không bị nhóm đóng giấu đi
+  await expect(groupBtn(page, 'AI')).toBeDisabled();
+  await expect(page.locator('#btnCollapseAll')).toBeDisabled();
+  await page.locator('#filter').fill('');
+  await expect(page.locator('#apps tbody tr:not(.group)')).toHaveCount(0); // hết lọc: trở lại trạng thái đã đóng
+  await page.locator('#btnCollapseAll').click();
+  await expect(page.locator('#apps tbody tr:not(.group)')).toHaveCount(5);
+  await expect(page.locator('#btnCollapseAll')).toHaveText('Thu gọn tất cả');
+});
+
 test('nhiều app: chạy lần lượt, nhật ký cho biết app nào xong, app nào đang chờ', async ({ page }) => {
   await pick(page, 'Mozilla Firefox');
   await pick(page, 'ChatGPT');

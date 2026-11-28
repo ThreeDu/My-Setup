@@ -54,22 +54,36 @@ const nameOf = (r) => r.name ?? r.Name ?? idOf(r);
 const catOf = (r) => r.category || OTHER;
 
 // Vẽ bảng bằng textContent (không dùng innerHTML) vì tên app đến từ winget
-function render(sel, rows, cells, { selSet, isLocked = () => false, groups = false } = {}) {
+// collapsed: Set danh mục đang thu gọn (null = mở hết, vd khi đang lọc); onToggle(cat) khi bấm tiêu đề nhóm
+function render(sel, rows, cells, { selSet, isLocked = () => false, groups = false, collapsed = null, onToggle } = {}) {
   const table = $(sel);
   const ncols = table.tHead.rows[0].cells.length;
+  const isHidden = (r) => groups && !!collapsed?.has(catOf(r));
   const out = [];
   let lastCat = null;
   for (const r of rows) {
     if (groups && catOf(r) !== lastCat) {
-      lastCat = catOf(r);
+      const cat = (lastCat = catOf(r));
+      const inCat = rows.filter((x) => catOf(x) === cat);
+      const closed = !!collapsed?.has(cat);
       const tr = el('tr', 'group');
-      const th = el('th', null, lastCat);
+      const th = el('th');
       th.colSpan = ncols;
       th.scope = 'colgroup';
-      th.append(el('span', 'group-count', String(rows.filter((x) => catOf(x) === lastCat).length)));
+      const btn = el('button', 'group-toggle');
+      btn.type = 'button';
+      btn.disabled = !collapsed; // đang lọc: mở hết, không cho thu gọn
+      btn.setAttribute('aria-expanded', String(!closed));
+      btn.append(el('span', 'group-chevron'), el('span', 'group-name', cat), el('span', 'group-count', String(inCat.length)));
+      // Nhóm đang đóng mà có app được chọn: nhắc để không quên lựa chọn bị ẩn
+      const nSel = inCat.filter((x) => selSet.has(idOf(x))).length;
+      if (closed && nSel) btn.append(el('span', 'group-sel', `${nSel} đã chọn`));
+      btn.onclick = () => onToggle(cat);
+      th.append(btn);
       tr.append(th);
       out.push(tr);
     }
+    if (isHidden(r)) continue;
     const tr = el('tr');
     tr._row = r;
     const box = el('input');
@@ -90,7 +104,9 @@ function render(sel, rows, cells, { selSet, isLocked = () => false, groups = fal
     out.push(tr);
   }
   table.tBodies[0].replaceChildren(...out);
-  table.querySelector('.all').checked = rows.length > 0 && rows.every((r) => isLocked(r) || selSet.has(idOf(r)));
+  // "Chọn tất cả" chỉ xét các dòng đang hiện (không tính nhóm đang thu gọn)
+  const shown = rows.filter((r) => !isHidden(r));
+  table.querySelector('.all').checked = shown.length > 0 && shown.every((r) => isLocked(r) || selSet.has(idOf(r)));
   table.hidden = rows.length === 0;
   syncButtons();
 }
@@ -109,7 +125,18 @@ function visibleApps() {
   return appRows.filter((r) => [r.name, r.id, catOf(r)].some((s) => s.toLowerCase().includes(q)));
 }
 
+// Danh mục đang thu gọn, nhớ giữa các lần mở app
+const PREF_COLLAPSED = 'mysetup.collapsed';
+const collapsedCats = new Set(JSON.parse(localStorage.getItem(PREF_COLLAPSED) || '[]'));
+function saveCollapsed() { localStorage.setItem(PREF_COLLAPSED, JSON.stringify([...collapsedCats])); }
+function toggleCat(cat) {
+  if (collapsedCats.has(cat)) collapsedCats.delete(cat); else collapsedCats.add(cat);
+  saveCollapsed();
+  drawApps();
+}
+
 function drawApps() {
+  const q = $('#filter').value.trim();
   const rows = grouped(visibleApps());
   render('#apps', rows, (r) => {
     const status = checked ? r.status : 'Đang kiểm tra';
@@ -122,9 +149,12 @@ function drawApps() {
       numCell(`c-hide-sm${r.available ? ' is-new' : ''}`, r.available),
       end,
     ];
-  }, { selSet: selApps, groups: true });
+  }, { selSet: selApps, groups: true, collapsed: q ? null : collapsedCats, onToggle: toggleCat });
   $('#apps-empty').hidden = appRows.length > 0;
-  const q = $('#filter').value.trim();
+  const cats = [...new Set(appRows.map(catOf))];
+  const allClosed = cats.length > 0 && cats.every((c) => collapsedCats.has(c));
+  $('#btnCollapseAll').textContent = allClosed ? 'Mở tất cả' : 'Thu gọn tất cả';
+  $('#btnCollapseAll').disabled = !!q || cats.length === 0;
   $('#apps-nomatch').hidden = !(appRows.length > 0 && rows.length === 0);
   $('#apps-nomatch-text').textContent = `Danh sách chưa có app nào khớp "${q}".`;
   $('#btnFindFromFilter').textContent = `Tìm "${q}" trên winget`;
@@ -316,6 +346,13 @@ $('#optInteractive').checked = localStorage.getItem(PREF_INTERACTIVE) === '1';
 $('#optInteractive').onchange = (e) => localStorage.setItem(PREF_INTERACTIVE, e.target.checked ? '1' : '0');
 
 $('#filter').oninput = drawApps;
+$('#btnCollapseAll').onclick = () => {
+  const cats = [...new Set(appRows.map(catOf))];
+  const allClosed = cats.every((c) => collapsedCats.has(c));
+  for (const c of cats) if (allClosed) collapsedCats.delete(c); else collapsedCats.add(c);
+  saveCollapsed();
+  drawApps();
+};
 
 // Bỏ khỏi danh sách: làm ngay, cho Hoàn tác 10 giây thay vì hộp thoại xác nhận
 $('#btnRemove').onclick = async (e) => {
