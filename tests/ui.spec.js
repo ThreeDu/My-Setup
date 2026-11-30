@@ -44,6 +44,72 @@ test('app được nhóm theo danh mục', async ({ page }) => {
   await expect(groups).toHaveText(['Trình duyệt2', 'AI1', 'Lập trình1', 'Tiện ích1']);
 });
 
+const side = (page, name) => page.locator('.side-item', { has: page.locator('.side-name', { hasText: new RegExp(`^${name}$`) }) });
+const listIds = (page) => page.locator('#apps tbody tr:not(.group) .app-id').allTextContents();
+
+test('sidebar: đếm theo chế độ xem và danh mục, bấm để xem riêng', async ({ page }) => {
+  await expect(side(page, 'Tất cả').locator('.side-count')).toHaveText('5');
+  await expect(side(page, 'Có bản mới').locator('.side-count')).toHaveText('1');
+  await expect(side(page, 'Chưa cài').locator('.side-count')).toHaveText('2');
+  await expect(side(page, 'Đã cài').locator('.side-count')).toHaveText('3');
+  await expect(side(page, 'Lập trình').locator('.side-dot')).toHaveCount(1); // Git có bản mới
+
+  await side(page, 'Có bản mới').click();
+  await expect(side(page, 'Có bản mới')).toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('#viewTitle')).toHaveText('Có bản mới');
+  expect(await listIds(page)).toEqual(['Git.Git']);
+
+  await side(page, 'Trình duyệt').click();
+  expect(await listIds(page)).toEqual(['Google.Chrome', 'Mozilla.Firefox']);
+  await expect(page.locator('#apps tr.group')).toHaveCount(0); // xem một danh mục: không cần tiêu đề nhóm
+  await expect(page.locator('#btnCollapseAll')).toBeHidden();
+  await expect(page.locator('#viewCount')).toHaveText('2');
+});
+
+test('sidebar nhớ mục đang xem sau khi mở lại app', async ({ page }) => {
+  await side(page, 'Chưa cài').click();
+  await page.reload();
+  await expect(page.locator('#summary')).toContainText('có bản mới');
+  await expect(side(page, 'Chưa cài')).toHaveAttribute('aria-current', 'true');
+  expect(await listIds(page)).toEqual(['Mozilla.Firefox', 'OpenAI.ChatGPT']);
+});
+
+test('ô lọc tìm trên toàn bộ danh sách, kể cả khi đang xem một danh mục khác', async ({ page }) => {
+  await side(page, 'Trình duyệt').click();
+  await page.locator('#filter').fill('git');
+  expect(await listIds(page)).toEqual(['Git.Git']);
+  await expect(page.locator('#viewTitle')).toHaveText('Kết quả lọc');
+  await expect(page.locator('.side-item[aria-current]')).toHaveCount(0);
+  await side(page, 'Tiện ích').click(); // chọn mục ở sidebar = thoát lọc
+  await expect(page.locator('#filter')).toHaveValue('');
+  expect(await listIds(page)).toEqual(['7zip.7zip']);
+});
+
+test('thanh hành động chỉ hiện khi đã chọn, báo app chọn ở mục khác, Bỏ chọn', async ({ page }) => {
+  await expect(page.locator('#selbar')).toBeHidden();
+  await pick(page, 'Git');
+  await pick(page, 'Mozilla Firefox');
+  await expect(page.locator('#selbar')).toBeVisible();
+  await expect(page.locator('#selCount')).toHaveText('2 đã chọn');
+  await side(page, 'Trình duyệt').click();
+  await expect(page.locator('#selCount')).toHaveText('2 đã chọn · 1 ở mục khác');
+  await expect(page.locator('#btnUpdate')).toHaveText('Cập nhật 1'); // vẫn tính app ở mục khác
+  await page.locator('#btnClearSel').click();
+  await expect(page.locator('#selbar')).toBeHidden();
+});
+
+test('nhật ký thu gọn còn 1 dòng, tự mở khi đang chạy, bấm để đóng / mở', async ({ page }) => {
+  await expect(page.locator('#log')).toBeHidden();
+  await expect(page.locator('#logLast')).toContainText('Đã kiểm tra lúc'); // không kẹt ở "Kiểm tra…"
+  await pick(page, 'Mozilla Firefox');
+  await page.locator('#btnInstall').click();
+  await expect(page.locator('#log')).toBeVisible();
+  await expect(page.locator('#logLast')).toContainText('Xong 1/1.');
+  await page.locator('#btnLog').click();
+  await expect(page.locator('#log')).toBeHidden();
+  await expect(page.locator('#btnLog')).toHaveAttribute('aria-expanded', 'false');
+});
+
 const groupBtn = (page, cat) => page.locator('#apps .group-toggle', { has: page.locator('.group-name', { hasText: new RegExp(`^${cat}$`) }) });
 
 test('thu gọn / mở từng danh mục, được nhớ sau khi mở lại app', async ({ page }) => {
@@ -213,8 +279,8 @@ test('gỡ cài đặt: hỏi xác nhận, Huỷ thì không gọi backend, đ�
 });
 
 test('tuỳ chọn "Mở bộ cài" được gửi kèm và được nhớ sau khi mở lại', async ({ page }) => {
+  await pick(page, 'Mozilla Firefox'); // ô "Mở bộ cài" nằm trên thanh hành động, chỉ hiện khi đã chọn app
   await page.locator('#optInteractive').check();
-  await pick(page, 'Mozilla Firefox');
   await page.locator('#btnInstall').click();
   await expect(row(page, '#apps', 'Mozilla.Firefox').locator('.chip')).toHaveText('Đã cài');
   expect((await runCalls(page))[0].interactive).toBe(true);

@@ -43,6 +43,7 @@
   { "Id": "Valve.Steam", "Name": "Steam", "Category": "Game" },
   { "Id": "EpicGames.EpicGamesLauncher", "Name": "Epic Games Launcher", "Category": "Game" },
   { "Id": "GOG.Galaxy", "Name": "GOG GALAXY", "Category": "Game" },
+  { "Id": "Playnite.Playnite", "Name": "Playnite", "Category": "Game" },
   { "Id": "Ubisoft.Connect", "Name": "Ubisoft Connect", "Category": "Game" },
   { "Id": "ElectronicArts.EADesktop", "Name": "EA app", "Category": "Game" },
   { "Id": "RockstarGames.Launcher", "Name": "Rockstar Games Launcher", "Category": "Game" },

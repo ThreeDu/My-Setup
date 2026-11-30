@@ -27,19 +27,41 @@ function el(tag, cls, text) {
   return e;
 }
 
+// Nhật ký thu gọn còn 1 dòng: luôn hiện tin mới nhất ở đầu dải
+function setLast(text, kind) {
+  $('#logLast').textContent = text;
+  $('#logLast').className = 'log-last' + (kind ? ` is-${kind}` : '');
+}
+function setLog(open) {
+  $('#log').hidden = !open;
+  $('#btnLog').setAttribute('aria-expanded', String(open));
+  if (open) $('#log').scrollTop = $('#log').scrollHeight;
+}
+
 function log(text, kind) {
   const line = el('div', 'log-line' + (kind ? ` is-${kind}` : ''));
   line.append(el('span', 'log-time', new Date().toLocaleTimeString('vi-VN')), text);
   $('#log').append(line);
   $('#log').scrollTop = $('#log').scrollHeight;
+  setLast(text, kind);
 }
 
 // Ô phiên bản: cắt bằng … nếu quá dài (vd "1.3.10.2586.g81a118a22460"), rê chuột để xem đủ
+function numSpan(text, cls = '') {
+  const v = el('span', `c-num${cls ? ' ' + cls : ''}`, text || '—');
+  v.title = text || '';
+  return v;
+}
 function numCell(cls, text) {
   const td = el('td', cls);
-  const v = el('span', 'c-num', text || '—');
-  v.title = text || '';
-  td.append(v);
+  td.append(numSpan(text));
+  return td;
+}
+// Một cột phiên bản: "2.40.0" hoặc "2.40.0 → 2.47.1" khi có bản mới
+function versionCell(r) {
+  const td = el('td', 'c-hide-sm c-ver');
+  td.append(numSpan(r.version));
+  if (r.available) td.append(el('span', 'ver-arrow', '→'), numSpan(r.available, 'is-new'));
   return td;
 }
 
@@ -119,10 +141,58 @@ function grouped(rows) {
   return order.flatMap((c) => rows.filter((r) => catOf(r) === c));
 }
 
+// Chế độ xem ở sidebar: theo trạng thái, hoặc "cat:<danh mục>". Nhớ giữa các lần mở app.
+const PREF_VIEW = 'mysetup.view';
+const VIEWS = [
+  ['all', 'Tất cả', () => true],
+  ['new', 'Có bản mới', (r) => r.status === 'Có bản mới'],
+  ['missing', 'Chưa cài', (r) => r.status === 'Chưa cài'],
+  ['installed', 'Đã cài', (r) => r.status !== 'Chưa cài'],
+];
+let view = localStorage.getItem(PREF_VIEW) || 'all';
+const viewCat = () => (view.startsWith('cat:') ? view.slice(4) : null);
+const viewDef = () => VIEWS.find(([k]) => k === view) || VIEWS[0];
+// Xem theo trạng thái khi chưa Làm mới lần nào thì chưa có gì để lọc
+const viewWaiting = () => !viewCat() && view !== 'all' && !checked;
+function setView(v) {
+  view = v;
+  localStorage.setItem(PREF_VIEW, v);
+  $('#filter').value = ''; // chọn mục ở sidebar = thoát chế độ lọc
+  drawApps();
+}
+
+// Ô lọc tìm trên toàn bộ danh sách (bỏ qua mục đang xem) để không có app nào bị giấu
 function visibleApps() {
   const q = $('#filter').value.trim().toLowerCase();
-  if (!q) return appRows;
-  return appRows.filter((r) => [r.name, r.id, catOf(r)].some((s) => s.toLowerCase().includes(q)));
+  if (q) return appRows.filter((r) => [r.name, r.id, catOf(r)].some((s) => s.toLowerCase().includes(q)));
+  if (viewCat()) return appRows.filter((r) => catOf(r) === viewCat());
+  if (viewWaiting()) return [];
+  return appRows.filter(viewDef()[2]);
+}
+
+function sideItem(key, label, count, { accent = false, dot = false } = {}) {
+  const b = el('button', 'side-item' + (accent ? ' is-accent' : ''));
+  b.type = 'button';
+  b.append(el('span', 'side-name', label));
+  if (dot) b.append(el('span', 'side-dot', null));
+  b.append(el('span', 'side-count', count));
+  if (!$('#filter').value.trim() && view === key) b.setAttribute('aria-current', 'true');
+  b.onclick = () => setView(key);
+  const li = el('li');
+  li.append(b);
+  return li;
+}
+
+function drawSidebar(cats) {
+  $('#views').replaceChildren(...VIEWS.map(([key, label, test]) => {
+    const n = key === 'all' || checked ? String(appRows.filter(test).length) : '…';
+    return sideItem(key, label, n, { accent: key === 'new' && checked && n !== '0' });
+  }));
+  $('#cats').replaceChildren(...cats.map((c) => {
+    const inCat = appRows.filter((r) => catOf(r) === c);
+    // Chấm xanh: danh mục có app cần cập nhật
+    return sideItem(`cat:${c}`, c, String(inCat.length), { dot: checked && inCat.some((r) => r.status === 'Có bản mới') });
+  }));
 }
 
 // Danh mục đang thu gọn, nhớ giữa các lần mở app
@@ -135,29 +205,45 @@ function toggleCat(cat) {
   drawApps();
 }
 
+let shownIds = new Set(); // Id các dòng đang thấy trên bảng (để báo lựa chọn nằm ở mục khác)
+
 function drawApps() {
   const q = $('#filter').value.trim();
+  const cats = [...new Set(grouped(appRows).map(catOf))];
+  if (viewCat() && !cats.includes(viewCat())) view = 'all'; // danh mục đã lưu không còn nữa
   const rows = grouped(visibleApps());
+  // Xem một danh mục thì không cần tiêu đề nhóm; các chế độ khác gom theo danh mục, thu gọn được
+  const groups = !!q || !viewCat();
+  const collapsed = q ? null : collapsedCats;
   render('#apps', rows, (r) => {
     const status = checked ? r.status : 'Đang kiểm tra';
     const chip = el('span', `chip chip--${checked ? STATUS[r.status] : 'wait'}`, status);
     const end = el('td', 'c-end');
     end.append(chip);
-    return [
-      appCell(r.name, r.id),
-      numCell('c-hide-sm', r.version),
-      numCell(`c-hide-sm${r.available ? ' is-new' : ''}`, r.available),
-      end,
-    ];
-  }, { selSet: selApps, groups: true, collapsed: q ? null : collapsedCats, onToggle: toggleCat });
-  $('#apps-empty').hidden = appRows.length > 0;
-  const cats = [...new Set(appRows.map(catOf))];
-  const allClosed = cats.length > 0 && cats.every((c) => collapsedCats.has(c));
+    return [appCell(r.name, r.id), versionCell(r), end];
+  }, { selSet: selApps, groups, collapsed, onToggle: toggleCat });
+  shownIds = new Set(rows.filter((r) => !(groups && collapsed?.has(catOf(r)))).map(idOf));
+
+  const label = viewCat() || viewDef()[1];
+  $('#viewTitle').textContent = q ? 'Kết quả lọc' : label;
+  $('#viewCount').textContent = String(rows.length);
+  drawSidebar(cats);
+
+  const shownCats = [...new Set(rows.map(catOf))];
+  const allClosed = shownCats.length > 0 && shownCats.every((c) => collapsedCats.has(c));
+  $('#btnCollapseAll').hidden = !groups;
   $('#btnCollapseAll').textContent = allClosed ? 'Mở tất cả' : 'Thu gọn tất cả';
-  $('#btnCollapseAll').disabled = !!q || cats.length === 0;
-  $('#apps-nomatch').hidden = !(appRows.length > 0 && rows.length === 0);
+  $('#btnCollapseAll').disabled = !!q || shownCats.length === 0;
+
+  const has = appRows.length > 0;
+  $('#apps-empty').hidden = has;
+  $('#apps-wait').hidden = !(has && !q && viewWaiting());
+  $('#apps-none').hidden = !(has && !q && !viewWaiting() && rows.length === 0);
+  $('#apps-none').textContent = view === 'new' ? 'Mọi app đều đã là bản mới nhất.' : `Không có app nào ở mục "${label}".`;
+  $('#apps-nomatch').hidden = !(has && q && rows.length === 0);
   $('#apps-nomatch-text').textContent = `Danh sách chưa có app nào khớp "${q}".`;
   $('#btnFindFromFilter').textContent = `Tìm "${q}" trên winget`;
+  syncButtons();
 }
 
 // Phần tìm trên winget thu gọn mặc định; mở khi cần (nút, Ctrl K, hoặc lọc không ra kết quả)
@@ -207,9 +293,11 @@ function syncButtons() {
   $('#btnRemove').disabled = busyDepth > 0 || sel.length === 0;
   $('#btnAdd').disabled = busyDepth > 0 || selected(lastResults || [], selResults).length === 0;
   for (const b of ['#btnRefresh', '#btnSearch']) $(b).disabled = busyDepth > 0;
-  const c = $('#selCount');
-  c.textContent = sel.length ? `${sel.length} đã chọn` : 'Chưa chọn app';
-  c.classList.toggle('has-sel', sel.length > 0);
+  // Thanh hành động chỉ hiện khi đã chọn app
+  $('#selbar').hidden = sel.length === 0;
+  const elsewhere = sel.filter((r) => !shownIds.has(idOf(r))).length;
+  $('#selCount').textContent = `${sel.length} đã chọn` + (elsewhere ? ` · ${elsewhere} ở mục khác` : '');
+  $('#btnClearSel').disabled = busyDepth > 0;
 }
 
 // Hộp thoại xác nhận trong trang (không phụ thuộc confirm() của WebView); mặc định là Huỷ
@@ -260,9 +348,15 @@ async function call(label, cmd, args, btn) {
   }
 }
 
-async function refresh() {
-  const rows = await call('Kiểm tra app trên máy', 'refresh', undefined, $('#btnRefresh'));
-  if (rows) { checked = true; showApps(rows); }
+// label = null: làm mới im lặng (sau khi cài / gỡ), để dòng nhật ký cuối vẫn là kết quả của lượt đó
+async function refresh(label = 'Kiểm tra app trên máy') {
+  const rows = await call(label, 'refresh', undefined, $('#btnRefresh'));
+  if (rows) {
+    checked = true;
+    showApps(rows);
+    // Dòng xem trước không được kẹt ở "Kiểm tra…" (trông như vẫn đang chạy); không thêm dòng log mới
+    if (label) setLast(`Đã kiểm tra lúc ${new Date().toLocaleTimeString('vi-VN')}`);
+  }
 }
 
 async function action(kind, label, btn) {
@@ -280,6 +374,7 @@ async function action(kind, label, btn) {
   }
   const interactive = $('#optInteractive').checked;
   const [doing, done] = VERB[kind];
+  setLog(true); // mở nhật ký để theo dõi hàng đợi
   log(`${label} ${rows.length} app${interactive ? ' (mở bộ cài)' : ''}`, 'step');
   // Hàng đợi trong nhật ký: mỗi app một dòng, cập nhật tại chỗ (chờ → đang chạy → xong / lỗi)
   const lines = rows.map((r, i) => queueLine(`${i + 1}/${rows.length}`, r.name));
@@ -305,7 +400,7 @@ async function action(kind, label, btn) {
     syncButtons();
   }
   log(`Xong ${rows.length - failed}/${rows.length}${failed ? ` · ${failed} lỗi` : ''}.`, failed ? 'error' : null);
-  await refresh();
+  await refresh(null);
 }
 
 const VERB = {
@@ -327,6 +422,7 @@ function queueLine(pos, name) {
       state.textContent = text;
       line.className = `log-line is-${kind}`;
       line.scrollIntoView({ block: 'nearest' });
+      setLast(`${pos} ${name} — ${text}`, kind);
     },
   };
 }
@@ -337,7 +433,7 @@ document.querySelectorAll('.all').forEach((all) => (all.onchange = () => {
   });
 }));
 
-$('#btnRefresh').onclick = refresh;
+$('#btnRefresh').onclick = () => refresh();
 $('#btnInstall').onclick = (e) => action('install', 'Cài', e.currentTarget);
 $('#btnUpdate').onclick = (e) => action('update', 'Cập nhật', e.currentTarget);
 $('#btnUninstall').onclick = (e) => action('uninstall', 'Gỡ', e.currentTarget);
@@ -346,8 +442,10 @@ $('#optInteractive').checked = localStorage.getItem(PREF_INTERACTIVE) === '1';
 $('#optInteractive').onchange = (e) => localStorage.setItem(PREF_INTERACTIVE, e.target.checked ? '1' : '0');
 
 $('#filter').oninput = drawApps;
+$('#btnClearSel').onclick = () => { selApps.clear(); drawApps(); };
+$('#btnLog').onclick = () => setLog($('#log').hidden);
 $('#btnCollapseAll').onclick = () => {
-  const cats = [...new Set(appRows.map(catOf))];
+  const cats = [...new Set(visibleApps().map(catOf))];
   const allClosed = cats.every((c) => collapsedCats.has(c));
   for (const c of cats) if (allClosed) collapsedCats.delete(c); else collapsedCats.add(c);
   saveCollapsed();

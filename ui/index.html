@@ -14,42 +14,55 @@
     <button id="btnRefresh" class="btn" type="button">Làm mới</button>
   </header>
 
-  <main class="split is-collapsed" id="split">
-    <section class="pane" aria-labelledby="h-list">
+  <div class="shell is-collapsed" id="split">
+    <nav class="side" aria-label="Chế độ xem và danh mục">
+      <p class="label side-label">Xem</p>
+      <ul class="side-list" id="views"></ul>
+      <p class="label side-label">Danh mục</p>
+      <ul class="side-list" id="cats"></ul>
+    </nav>
+
+    <section class="pane list" aria-labelledby="h-list">
       <div class="pane-head">
-        <h1 id="h-list">Danh sách của tôi</h1>
+        <h1 id="h-list"><span id="viewTitle">Tất cả</span> <span class="h-count" id="viewCount"></span></h1>
         <div class="field field--filter">
-          <input id="filter" type="search" placeholder="Lọc theo tên, Id, danh mục…" aria-label="Lọc danh sách của tôi" autocomplete="off" spellcheck="false">
+          <input id="filter" type="search" placeholder="Lọc mọi app theo tên, Id, danh mục…" aria-label="Lọc danh sách của tôi" autocomplete="off" spellcheck="false">
           <kbd>Ctrl F</kbd>
         </div>
-      </div>
-      <div class="actions">
-        <span class="sel-count" id="selCount" aria-live="polite">Chưa chọn app</span>
-        <button id="btnInstall" class="btn btn--primary" type="button" title="Chỉ áp dụng cho app chưa cài">Cài</button>
-        <button id="btnUpdate" class="btn" type="button" title="Chỉ áp dụng cho app có bản mới">Cập nhật</button>
-        <button id="btnUninstall" class="btn btn--danger" type="button" title="Chỉ áp dụng cho app đã cài">Gỡ</button>
-        <button id="btnRemove" class="btn btn--quiet" type="button">Bỏ khỏi danh sách</button>
         <button id="btnCollapseAll" class="btn btn--quiet" type="button">Thu gọn tất cả</button>
-        <label class="toggle" title="Hiện cửa sổ của bộ cài để tự chọn tuỳ chọn, thay vì cài im lặng">
-          <input type="checkbox" id="optInteractive"> Mở bộ cài
-        </label>
       </div>
+
       <div class="table-wrap">
         <table id="apps">
           <thead><tr>
-            <th class="c-pick"><input type="checkbox" class="all" aria-label="Chọn tất cả app"></th>
+            <th class="c-pick"><input type="checkbox" class="all" aria-label="Chọn tất cả app đang hiện"></th>
             <th class="label">App</th>
             <th class="label c-hide-sm">Phiên bản</th>
-            <th class="label c-hide-sm">Bản mới</th>
             <th class="label c-end">Trạng thái</th>
           </tr></thead>
           <tbody></tbody>
         </table>
         <p class="empty" id="apps-empty" hidden>Danh sách đang trống. Bấm <b>Tìm trên winget</b> để thêm app.</p>
+        <p class="empty" id="apps-wait" hidden>Đang kiểm tra app trên máy…</p>
+        <p class="empty" id="apps-none" hidden></p>
         <div class="empty" id="apps-nomatch" hidden>
           <span id="apps-nomatch-text"></span>
           <button id="btnFindFromFilter" class="btn" type="button"></button>
         </div>
+      </div>
+
+      <!-- Chỉ hiện khi đã chọn app -->
+      <div class="selbar" id="selbar" role="region" aria-label="Thao tác với app đã chọn" hidden>
+        <span class="sel-count" id="selCount" aria-live="polite"></span>
+        <button id="btnInstall" class="btn btn--primary" type="button" title="Chỉ áp dụng cho app chưa cài">Cài</button>
+        <button id="btnUpdate" class="btn" type="button" title="Chỉ áp dụng cho app có bản mới">Cập nhật</button>
+        <button id="btnUninstall" class="btn btn--danger" type="button" title="Chỉ áp dụng cho app đã cài">Gỡ</button>
+        <span class="selbar-sep" aria-hidden="true"></span>
+        <button id="btnRemove" class="btn btn--quiet" type="button">Bỏ khỏi danh sách</button>
+        <button id="btnClearSel" class="btn btn--quiet" type="button">Bỏ chọn</button>
+        <label class="toggle" title="Hiện cửa sổ của bộ cài để tự chọn tuỳ chọn, thay vì cài im lặng">
+          <input type="checkbox" id="optInteractive"> Mở bộ cài
+        </label>
       </div>
     </section>
 
@@ -79,14 +92,19 @@
         <button id="btnAdd" class="btn" type="button">Thêm vào danh sách</button>
       </div>
     </section>
-  </main>
+  </div>
 
-  <footer class="log-band">
+  <!-- Nhật ký: thu gọn còn 1 dòng (tin mới nhất), tự mở khi đang cài / cập nhật / gỡ -->
+  <footer class="log-band" id="logBand">
     <div class="log-head">
-      <span class="label">Nhật ký</span>
+      <button id="btnLog" class="log-toggle" type="button" aria-expanded="false" aria-controls="log">
+        <span class="log-chevron" aria-hidden="true"></span>
+        <span class="label">Nhật ký</span>
+        <span class="log-last" id="logLast"></span>
+      </button>
       <button id="btnUndo" class="undo" type="button" hidden>Hoàn tác</button>
     </div>
-    <div class="log" id="log" role="log" aria-live="polite"></div>
+    <div class="log" id="log" role="log" aria-live="polite" hidden></div>
   </footer>
 
   <dialog id="confirm" class="dialog" aria-labelledby="confirm-title">
