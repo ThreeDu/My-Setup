@@ -31,6 +31,8 @@
   { "Id": "AdrienAllard.FileConverter", "Name": "File Converter", "Category": "Tiện ích" },
   { "Id": "Flow-Launcher.Flow-Launcher", "Name": "Flow Launcher", "Category": "Tiện ích" },
   { "Id": "voidtools.Everything", "Name": "Everything", "Category": "Tiện ích" },
+  { "Id": "Microsoft.PowerToys", "Name": "PowerToys", "Category": "Tiện ích" },
+  { "Id": "CharlesMilette.TranslucentTB", "Name": "TranslucentTB", "Category": "Tiện ích" },
   { "Id": "DominikReichl.KeePass", "Name": "KeePass 2", "Category": "Tiện ích" },
   { "Id": "SoftDeluxe.FreeDownloadManager", "Name": "Free Download Manager", "Category": "Tiện ích" },
   { "Id": "LocalSend.LocalSend", "Name": "LocalSend", "Category": "Tiện ích" },

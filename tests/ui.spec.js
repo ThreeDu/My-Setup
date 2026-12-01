@@ -326,6 +326,16 @@ test('tìm không có kết quả, tìm lỗi, ô tìm rỗng', async ({ page })
   await expect(page.locator('#query')).toHaveAttribute('aria-invalid', 'true');
 });
 
+test('ô tìm: chỉ chừa chỗ cho nhãn phím tắt khi ô trống, nút xoá sát mép phải', async ({ page }) => {
+  const padR = (sel) => page.locator(sel).evaluate((e) => getComputedStyle(e).paddingRight);
+  expect(await padR('#filter')).toBe('60px'); // trống: chừa chỗ cho "Ctrl F"
+  await page.locator('#filter').fill('intel');
+  expect(await padR('#filter')).toBe('8px'); // đã gõ: nhãn ẩn, nút × sát mép
+  await page.keyboard.press('Control+k');
+  await page.locator('#query').fill('intel');
+  expect(await padR('#query')).toBe('8px'); // ô tìm winget không có nhãn phím tắt
+});
+
 for (const width of [320, 375, 768]) {
   test(`không cuộn ngang ở ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });

@@ -241,9 +241,10 @@ h2 { font-size: var(--text-lg); line-height: 1.2; }
 .search { display: flex; gap: var(--space-xs); }
 .field { position: relative; flex: 1; min-width: 0; }
 .field input {
+  --clear-ink: var(--color-muted);
   width: 100%;
   height: var(--control-h);
-  padding: 0 3.75rem 0 var(--space-sm);
+  padding: 0 var(--space-xs) 0 var(--space-sm);
   border: var(--rule-w) solid var(--color-rule-2);
   border-radius: var(--radius-control);
   background: var(--color-paper);
@@ -251,10 +252,34 @@ h2 { font-size: var(--text-lg); line-height: 1.2; }
   font: 400 var(--text-sm)/1 var(--font-body);
   transition: border-color var(--dur-short) var(--ease-out);
 }
+/* Chừa chỗ cho nhãn phím tắt chỉ khi ô còn trống (nhãn ẩn khi đã gõ) và ô thật sự có nhãn */
+.field:has(kbd) input:placeholder-shown { padding-right: 3.75rem; }
 .field input::placeholder { color: var(--color-muted); }
 .field input:hover { border-color: var(--color-ink-2); }
-.field input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; border-color: var(--color-accent); }
+/* Một vòng focus 2px liền (viền + outline sát nhau), không tách lớp */
+.field input:focus-visible { outline: var(--rule-w) solid var(--color-focus); outline-offset: 0; border-color: var(--color-focus); }
 .field input[aria-invalid="true"] { border-color: var(--color-danger); }
+.field input[aria-invalid="true"]:focus-visible { outline-color: var(--color-danger); }
+
+/* Nút xoá của ô search: thay dấu × trắng mặc định bằng × mảnh theo màu token.
+   Vẽ bằng gradient vì CSP 'self' chặn ảnh data: URI. */
+.field input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0 0 0 var(--space-xs);
+  border-radius: var(--radius-chip);
+  background-color: transparent;
+  background-image:
+    linear-gradient(45deg, transparent calc(50% - 0.75px), var(--clear-ink) calc(50% - 0.75px), var(--clear-ink) calc(50% + 0.75px), transparent calc(50% + 0.75px)),
+    linear-gradient(-45deg, transparent calc(50% - 0.75px), var(--clear-ink) calc(50% - 0.75px), var(--clear-ink) calc(50% + 0.75px), transparent calc(50% + 0.75px));
+  background-size: 0.625rem 0.625rem;
+  background-position: center;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+.field input::-webkit-search-cancel-button:hover { --clear-ink: var(--color-ink); background-color: var(--color-paper-2); }
 .field kbd {
   position: absolute;
   right: var(--space-xs);
