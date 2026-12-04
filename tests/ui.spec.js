@@ -288,6 +288,22 @@ test('tuỳ chọn "Mở bộ cài" được gửi kèm và được nhớ sau k
   await expect(page.locator('#optInteractive')).toBeChecked();
 });
 
+test('"Mở bộ cài" chỉ áp dụng khi cài mới: cập nhật và gỡ luôn chạy im lặng', async ({ page }) => {
+  await pick(page, 'Git'); // có bản mới
+  await page.locator('#optInteractive').check();
+  await page.locator('#btnUpdate').click();
+  await expect(row(page, '#apps', 'Git.Git').locator('.chip')).toHaveText('Đã cài');
+
+  await page.locator('#btnClearSel').click(); // Git vẫn đang được chọn sau lượt cập nhật
+  await pick(page, 'Google Chrome'); // đã cài
+  await page.locator('#btnUninstall').click();
+  await page.locator('#confirm').getByRole('button', { name: /^Gỡ/ }).click();
+  await expect(row(page, '#apps', 'Google.Chrome').locator('.chip')).toHaveText('Chưa cài');
+
+  const calls = await runCalls(page);
+  expect(calls.map((c) => [c.action, c.interactive])).toEqual([['update', false], ['uninstall', false]]);
+});
+
 test('tìm, đánh dấu app đã có, thêm app mới (vào nhóm Khác)', async ({ page }) => {
   await page.keyboard.press('Control+k');
   await expect(page.locator('#query')).toBeFocused();

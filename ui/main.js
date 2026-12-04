@@ -372,7 +372,8 @@ async function action(kind, label, btn) {
     });
     if (!yes) return;
   }
-  const interactive = $('#optInteractive').checked;
+  // "Mở bộ cài" chỉ dành cho cài mới; cập nhật và gỡ luôn chạy im lặng
+  const interactive = kind === 'install' && $('#optInteractive').checked;
   const [doing, done] = VERB[kind];
   setLog(true); // mở nhật ký để theo dõi hàng đợi
   log(`${label} ${rows.length} app${interactive ? ' (mở bộ cài)' : ''}`, 'step');
